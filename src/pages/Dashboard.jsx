@@ -67,9 +67,9 @@ export default function Dashboard() {
   else if (jam >= 11 && jam < 15) sapaan = "Siang";
   else if (jam >= 15 && jam < 18) sapaan = "Sore";
 
-    // --- LOGIKA FORMAT TANGGAL & JAM ---
-  const tanggalStr = waktu.toLocaleDateString("id-ID", { day: 'numeric', month: 'short', year: 'numeric' });
-  const jamStr = waktu.toLocaleTimeString("id-ID", { hour: '2-digit', minute: '2-digit' });
+      // --- LOGIKA FORMAT TANGGAL & JAM ---
+  const tanggalStr = waktu.toLocaleDateString("id-ID", { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  const jamStr = waktu.toLocaleTimeString("id-ID", { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 
   // Warna Tema
   const bgApp = isDark ? '#0f172a' : '#f8fafc';
@@ -123,10 +123,12 @@ export default function Dashboard() {
         backgroundColor: bgCard, margin: '-20px 20px 20px 20px', padding: '16px 20px', borderRadius: '16px', 
         boxShadow: shadow, display: 'flex', justifyContent: 'space-between', alignItems: 'center', zIndex: 10, flexShrink: 0
       }}>
-        <div>
-          <p style={{ fontWeight: '700', fontSize: '14px', color: textMain, margin: 0 }}>{tanggalStr}</p>
-          <p style={{ fontSize: '13px', color: '#3b82f6', fontWeight: '600', marginTop: '2px', fontVariantNumeric: 'tabular-nums' }}>
-            {jamStr} WIB
+                <div>
+          <p style={{ fontWeight: '600', fontSize: '13px', color: textMuted, margin: 0 }}>
+            {tanggalStr}
+          </p>
+          <p style={{ fontSize: '18px', color: textMain, fontWeight: '800', marginTop: '2px', fontVariantNumeric: 'tabular-nums' }}>
+            {jamStr} <span style={{ fontSize: '12px', color: '#3b82f6', fontWeight: '600' }}>WIB</span>
           </p>
         </div>
         {/* Indikator Status Absen */}
