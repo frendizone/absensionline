@@ -1,214 +1,282 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '../lib/supabaseClient';
+import { useToast, ToastContainer } from '../components/Toast';
 
 export default function Admin() {
   const navigate = useNavigate();
+  const { toasts, showToast } = useToast();
   const [role, setRole] = useState('');
-  const [activeTab, setActiveTab] = useState('rekap'); // 'rekap' atau 'karyawan'
-  
-  // State Data
+  const [activeTab, setActiveTab] = useState('rekap');
   const [dataAbsensi, setDataAbsensi] = useState([]);
   const [dataKaryawan, setDataKaryawan] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [search, setSearch] = useState('');
+  const [filterTanggal, setFilterTanggal] = useState(new Date().toISOString().split('T')[0]);
 
-    useEffect(() => {
-    // 1. Cek sesi login terlebih dahulu (menunggu sampai siap)
+  useEffect(() => {
     const checkSession = async () => {
       const { data: { session } } = await supabase.auth.getSession();
-      
-      if (!session) {
-        alert("Sesi habis, silakan login ulang.");
-        return navigate('/');
-      }
+      if (!session) { showToast('Sesi habis', 'warning'); return navigate('/'); }
 
-      // 2. Jika ada sesi, ambil data profilnya
-      const { data: profile } = await supabase
-        .from('users')
-        .select('role')
-        .eq('id', session.user.id)
-        .single();
-      
-      // 3. Validasi apakah dia Admin/HR
+      const { data: profile } = await supabase.from('users')
+        .select('role').eq('id', session.user.id).single();
+
       if (profile?.role !== 'admin' && profile?.role !== 'hr') {
-        alert("Akses Ditolak! Anda bukan Admin.");
+        showToast('Akses ditolak', 'error');
         return navigate('/dashboard');
       }
-      
       setRole(profile.role);
       fetchData();
     };
-
     checkSession();
-
-    // Opsional: Pantau jika user tiba-tiba logout
-    const { data: authListener } = supabase.auth.onAuthStateChange((event, session) => {
-      if (event === 'SIGNED_OUT') {
-        navigate('/');
-      }
-    });
-
-    return () => {
-      authListener.subscription.unsubscribe();
-    };
   }, [navigate]);
 
   const fetchData = async () => {
     setLoading(true);
-    // Ambil data absensi (50 terakhir)
-    const { data: absensi } = await supabase
-      .from('absensi')
+    const { data: absensi } = await supabase.from('absensi')
       .select('*, users(nama, nip, bagian)')
-      .order('waktu', { ascending: false })
-      .limit(50);
-      
-    // Ambil data karyawan
-    const { data: karyawan } = await supabase
-      .from('users')
-      .select('*')
-      .order('nama');
-
+      .order('waktu', { ascending: false }).limit(200);
+    const { data: karyawan } = await supabase.from('users').select('*').order('nama');
     if (absensi) setDataAbsensi(absensi);
     if (karyawan) setDataKaryawan(karyawan);
     setLoading(false);
   };
 
   const handleLogout = async () => {
+    if (!confirm('Keluar dari akun admin?')) return;
     await supabase.auth.signOut();
     navigate('/');
   };
 
+  const exportCSV = () => {
+    const rows = [['Waktu', 'Nama', 'NIP', 'Bagian', 'Tipe', 'Status']];
+    filteredAbsensi.forEach(h => {
+      rows.push([
+        new Date(h.waktu).toLocaleString('id-ID'), h.users?.nama || '-',
+        h.users?.nip || '-', h.users?.bagian || 'Umum',
+        h.type === 'in' ? 'Masuk' : 'Keluar',
+        h.status_masuk || h.status_pulang || 'Tepat Waktu'
+      ]);
+    });
+    const csv = rows.map(r => r.join(',')).join('\n');
+    const blob = new Blob([csv], { type: 'text/csv' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = `rekap_absensi_${filterTanggal}.csv`; a.click();
+    URL.revokeObjectURL(url);
+    showToast('CSV berhasil diunduh', 'success');
+  };
+
+  const filteredAbsensi = useMemo(() => {
+    return dataAbsensi.filter(h => {
+      const matchDate = new Date(h.waktu).toISOString().startsWith(filterTanggal);
+      const matchSearch = !search ||
+        (h.users?.nama || '').toLowerCase().includes(search.toLowerCase()) ||
+        (h.users?.nip || '').includes(search);
+      return matchDate && matchSearch;
+    });
+  }, [dataAbsensi, search, filterTanggal]);
+
+  const filteredKaryawan = useMemo(() =>
+    dataKaryawan.filter(u =>
+      !search || u.nama.toLowerCase().includes(search.toLowerCase()) || u.nip.includes(search)
+    ), [dataKaryawan, search]);
+
+  const stats = useMemo(() => ({
+    totalKaryawan: dataKaryawan.length,
+    hadirHariIni: new Set(filteredAbsensi.filter(h => h.type === 'in').map(h => h.users?.nip)).size,
+    terlambat: filteredAbsensi.filter(h => h.status_masuk === 'Terlambat').length,
+    locked: dataKaryawan.filter(u => u.device_id).length,
+  }), [dataKaryawan, filteredAbsensi]);
+
   return (
-    <div style={{ minHeight: '100vh', backgroundColor: '#f4f7fb', fontFamily: 'Inter, sans-serif' }}>
-      
-      {/* HEADER BIRU */}
-      <div style={{ 
-        background: 'linear-gradient(135deg, #0f2b5b 0%, #1e4a9e 100%)', 
-        padding: '30px 20px 40px 20px', 
-        borderBottomLeftRadius: '24px', 
-        borderBottomRightRadius: '24px', 
-        color: 'white',
-        display: 'flex',
-        justifyContent: 'space-between',
-        alignItems: 'center'
+    <div style={{
+      minHeight: '100dvh', backgroundColor: '#f4f7fb',
+      fontFamily: 'Inter, sans-serif', maxWidth: '480px', margin: '0 auto', paddingBottom: '24px'
+    }}>
+      <ToastContainer toasts={toasts} />
+
+      {/* HEADER */}
+      <div style={{
+        background: 'linear-gradient(135deg, #0f2b5b 0%, #1e4a9e 100%)',
+        padding: '24px 20px 24px 20px', color: 'white',
+        borderBottomLeftRadius: '24px', borderBottomRightRadius: '24px',
+        position: 'relative', overflow: 'hidden'
       }}>
-        <div>
-          <h1 style={{ fontSize: '22px', fontWeight: '900', margin: 0 }}>Dashboard Admin</h1>
-          <p style={{ fontSize: '13px', opacity: 0.8, marginTop: '5px' }}>Login sebagai: {role.toUpperCase()}</p>
-        </div>
-        <div style={{ display: 'flex', gap: '10px' }}>
-          <button onClick={() => navigate('/dashboard')} style={{ background: 'rgba(255,255,255,0.2)', border: 'none', color: 'white', padding: '8px 12px', borderRadius: '8px', fontWeight: 'bold', cursor: 'pointer' }}>
-            🏠 Beranda
-          </button>
-          <button onClick={handleLogout} style={{ background: '#ef4444', border: 'none', color: 'white', padding: '8px 12px', borderRadius: '8px', fontWeight: 'bold', cursor: 'pointer' }}>
-            Keluar
-          </button>
+        <div style={{ position: 'absolute', top: '-30px', right: '-30px', width: '120px', height: '120px', borderRadius: '50%', background: 'rgba(255,255,255,0.08)' }} />
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', position: 'relative' }}>
+          <div>
+            <h1 style={{ fontSize: '20px', fontWeight: '900', margin: 0 }}>Dashboard Admin</h1>
+            <p style={{ fontSize: '12px', opacity: 0.8, marginTop: '4px', margin: 0 }}>
+              Login sebagai <b>{role.toUpperCase()}</b>
+            </p>
+          </div>
+          <div style={{ display: 'flex', gap: '8px' }}>
+            <button onClick={() => navigate('/dashboard')} style={{
+              background: 'rgba(255,255,255,0.2)', border: 'none', color: 'white',
+              padding: '8px 12px', borderRadius: '10px', fontWeight: 'bold', cursor: 'pointer', fontSize: '12px'
+            }}>🏠</button>
+            <button onClick={handleLogout} style={{
+              background: 'rgba(239,68,68,0.9)', border: 'none', color: 'white',
+              padding: '8px 12px', borderRadius: '10px', fontWeight: 'bold', cursor: 'pointer', fontSize: '12px'
+            }}>Keluar</button>
+          </div>
         </div>
       </div>
 
-      {/* TAB NAVIGASI */}
-      <div style={{ display: 'flex', gap: '10px', padding: '20px', marginTop: '-20px', position: 'relative', zIndex: 10 }}>
-        <button 
-          onClick={() => setActiveTab('rekap')} 
-          style={{ flex: 1, padding: '12px', borderRadius: '12px', border: 'none', fontWeight: 'bold', cursor: 'pointer', backgroundColor: activeTab === 'rekap' ? 'white' : '#e2e8f0', color: activeTab === 'rekap' ? '#1e4a9e' : '#64748b', boxShadow: activeTab === 'rekap' ? '0 4px 10px rgba(0,0,0,0.1)' : 'none' }}
-        >
-          📋 Rekap Absensi
-        </button>
-        <button 
-          onClick={() => setActiveTab('karyawan')} 
-          style={{ flex: 1, padding: '12px', borderRadius: '12px', border: 'none', fontWeight: 'bold', cursor: 'pointer', backgroundColor: activeTab === 'karyawan' ? 'white' : '#e2e8f0', color: activeTab === 'karyawan' ? '#1e4a9e' : '#64748b', boxShadow: activeTab === 'karyawan' ? '0 4px 10px rgba(0,0,0,0.1)' : 'none' }}
-        >
-          👥 Data Karyawan
-        </button>
+      {/* STATISTIK */}
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '10px', padding: '16px 20px 0 20px' }}>
+        <MiniStat label="Total Karyawan" value={stats.totalKaryawan} icon="👥" color="#3b82f6" />
+        <MiniStat label="Hadir Hari Ini" value={stats.hadirHariIni} icon="✅" color="#10b981" />
+        <MiniStat label="Terlambat" value={stats.terlambat} icon="⏰" color="#ef4444" />
+        <MiniStat label="Device Terkunci" value={stats.locked} icon="🔒" color="#f59e0b" />
+      </div>
+
+      {/* TAB */}
+      <div style={{ display: 'flex', gap: '8px', padding: '16px 20px 0 20px' }}>
+        <button onClick={() => setActiveTab('rekap')} style={{
+          flex: 1, padding: '12px', borderRadius: '12px', border: 'none',
+          fontWeight: 'bold', cursor: 'pointer', fontSize: '13px',
+          backgroundColor: activeTab === 'rekap' ? '#1e4a9e' : 'white',
+          color: activeTab === 'rekap' ? 'white' : '#64748b',
+          boxShadow: activeTab === 'rekap' ? '0 4px 12px rgba(30,74,158,0.3)' : 'none'
+        }}>📋 Rekap Absensi</button>
+        <button onClick={() => setActiveTab('karyawan')} style={{
+          flex: 1, padding: '12px', borderRadius: '12px', border: 'none',
+          fontWeight: 'bold', cursor: 'pointer', fontSize: '13px',
+          backgroundColor: activeTab === 'karyawan' ? '#1e4a9e' : 'white',
+          color: activeTab === 'karyawan' ? 'white' : '#64748b',
+          boxShadow: activeTab === 'karyawan' ? '0 4px 12px rgba(30,74,158,0.3)' : 'none'
+        }}>👥 Data Karyawan</button>
+      </div>
+
+      {/* SEARCH */}
+      <div style={{ padding: '12px 20px 0 20px' }}>
+        <input
+          type="search" placeholder="🔍 Cari nama atau NIP..."
+          value={search} onChange={(e) => setSearch(e.target.value)}
+          style={{
+            width: '100%', padding: '12px 16px', borderRadius: '12px',
+            border: '1px solid #e2e8f0', outline: 'none', fontSize: '13px',
+            backgroundColor: 'white', boxSizing: 'border-box'
+          }}
+        />
       </div>
 
       {/* KONTEN */}
-      <div style={{ padding: '0 20px 40px 20px' }}>
+      <div style={{ padding: '12px 20px 40px 20px' }}>
         {loading ? (
-          <p style={{ textAlign: 'center', color: '#64748b' }}>Memuat data...</p>
+          <div style={{ textAlign: 'center', color: '#64748b', padding: '40px 0' }}>
+            <div style={{ width: '32px', height: '32px', border: '3px solid #e2e8f0', borderTopColor: '#2563eb', borderRadius: '50%', animation: 'spin 0.8s linear infinite', margin: '0 auto 12px' }} />
+            Memuat data...
+          </div>
         ) : (
           <>
-            {/* TAB 1: REKAP ABSENSI */}
             {activeTab === 'rekap' && (
-              <div style={{ backgroundColor: 'white', borderRadius: '16px', padding: '20px', boxShadow: '0 4px 10px rgba(0,0,0,0.05)', overflowX: 'auto' }}>
-                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13px', minWidth: '600px' }}>
-                  <thead>
-                    <tr style={{ backgroundColor: '#f8fafc', color: '#475569' }}>
-                      <th style={{ padding: '12px', textAlign: 'left', borderBottom: '1px solid #e2e8f0' }}>Waktu</th>
-                      <th style={{ padding: '12px', textAlign: 'left', borderBottom: '1px solid #e2e8f0' }}>Nama / NIP</th>
-                      <th style={{ padding: '12px', textAlign: 'left', borderBottom: '1px solid #e2e8f0' }}>Tipe</th>
-                      <th style={{ padding: '12px', textAlign: 'left', borderBottom: '1px solid #e2e8f0' }}>Status</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {dataAbsensi.length === 0 ? (
-                      <tr><td colSpan="4" style={{ textAlign: 'center', padding: '20px', color: '#94a3b8' }}>Belum ada data absensi.</td></tr>
-                    ) : (
-                      dataAbsensi.map((h, i) => (
-                        <tr key={i} style={{ borderBottom: '1px solid #f1f5f9' }}>
-                          <td style={{ padding: '12px' }}>{new Date(h.waktu).toLocaleString("id-ID")}</td>
-                          <td style={{ padding: '12px' }}>
-                            <strong>{h.users?.nama || '-'}</strong><br/>
-                            <span style={{ color: '#64748b', fontSize: '11px' }}>{h.users?.nip || '-'} ({h.users?.bagian || 'Umum'})</span>
-                          </td>
-                          <td style={{ padding: '12px' }}>
-                            <span style={{ 
-                              padding: '4px 8px', borderRadius: '20px', fontSize: '11px', fontWeight: 'bold',
-                              backgroundColor: h.type === 'in' ? '#d1fae5' : '#fef3c7',
-                              color: h.type === 'in' ? '#065f46' : '#92400e'
-                            }}>
-                              {h.type === 'in' ? 'MASUK' : 'KELUAR'}
-                            </span>
-                          </td>
-                          <td style={{ padding: '12px' }}>
-                            {h.status_masuk === 'Terlambat' && <span style={{ color: '#ef4444', fontSize: '11px', fontWeight: 'bold' }}>⚠️ Terlambat</span>}
-                            {h.status_pulang === 'Pulang Cepat' && <span style={{ color: '#f59e0b', fontSize: '11px', fontWeight: 'bold' }}>⚠️ Pulang Cepat</span>}
-                            {!h.status_masuk && !h.status_pulang && <span style={{ color: '#10b981', fontSize: '11px', fontWeight: 'bold' }}>Tepat Waktu</span>}
-                          </td>
-                        </tr>
-                      ))
-                    )}
-                  </tbody>
-                </table>
+              <div>
+                <div style={{ display: 'flex', gap: '10px', marginBottom: '12px', alignItems: 'center' }}>
+                  <input
+                    type="date" value={filterTanggal}
+                    onChange={(e) => setFilterTanggal(e.target.value)}
+                    style={{
+                      flex: 1, padding: '10px 12px', borderRadius: '10px',
+                      border: '1px solid #e2e8f0', fontSize: '12px',
+                      backgroundColor: 'white', outline: 'none'
+                    }}
+                  />
+                  <button onClick={exportCSV} style={{
+                    padding: '10px 14px', borderRadius: '10px', border: 'none',
+                    background: '#10b981', color: 'white', fontWeight: 'bold',
+                    fontSize: '12px', cursor: 'pointer', whiteSpace: 'nowrap'
+                  }}>⬇️ CSV</button>
+                </div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                  {filteredAbsensi.length === 0 ? (
+                    <div style={{
+                      textAlign: 'center', padding: '40px', color: '#94a3b8',
+                      background: 'white', borderRadius: '16px', fontSize: '13px'
+                    }}>Tidak ada data untuk filter ini</div>
+                  ) : filteredAbsensi.map((h, i) => (
+                    <div key={i} style={{
+                      background: 'white', padding: '14px 16px', borderRadius: '14px',
+                      boxShadow: '0 2px 8px rgba(0,0,0,0.04)',
+                      borderLeft: `4px solid ${h.type === 'in' ? '#10b981' : '#ef4444'}`
+                    }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '6px' }}>
+                        <span style={{ fontWeight: '700', fontSize: '13px', color: '#1e293b' }}>{h.users?.nama || '-'}</span>
+                        <span style={{
+                          padding: '3px 8px', borderRadius: '12px', fontSize: '10px', fontWeight: '700',
+                          background: h.type === 'in' ? '#d1fae5' : '#fee2e2',
+                          color: h.type === 'in' ? '#065f46' : '#991b1b'
+                        }}>{h.type === 'in' ? 'MASUK' : 'KELUAR'}</span>
+                      </div>
+                      <div style={{ fontSize: '11px', color: '#64748b' }}>
+                        {h.users?.nip} · {h.users?.bagian || 'Umum'} · {new Date(h.waktu).toLocaleString('id-ID', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}
+                      </div>
+                      {(h.status_masuk === 'Terlambat' || h.status_pulang === 'Pulang Cepat') && (
+                        <div style={{ marginTop: '6px', fontSize: '11px', color: '#ef4444', fontWeight: '600' }}>
+                          ⚠️ {h.status_masuk || h.status_pulang}
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
               </div>
             )}
 
-            {/* TAB 2: DATA KARYAWAN */}
             {activeTab === 'karyawan' && (
-              <div style={{ backgroundColor: 'white', borderRadius: '16px', padding: '20px', boxShadow: '0 4px 10px rgba(0,0,0,0.05)', overflowX: 'auto' }}>
-                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13px', minWidth: '500px' }}>
-                  <thead>
-                    <tr style={{ backgroundColor: '#f8fafc', color: '#475569' }}>
-                      <th style={{ padding: '12px', textAlign: 'left', borderBottom: '1px solid #e2e8f0' }}>NIP</th>
-                      <th style={{ padding: '12px', textAlign: 'left', borderBottom: '1px solid #e2e8f0' }}>Nama</th>
-                      <th style={{ padding: '12px', textAlign: 'left', borderBottom: '1px solid #e2e8f0' }}>Jabatan</th>
-                      <th style={{ padding: '12px', textAlign: 'left', borderBottom: '1px solid #e2e8f0' }}>Bagian</th>
-                      <th style={{ padding: '12px', textAlign: 'left', borderBottom: '1px solid #e2e8f0' }}>Status HP</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {dataKaryawan.map((u, i) => (
-                      <tr key={i} style={{ borderBottom: '1px solid #f1f5f9' }}>
-                        <td style={{ padding: '12px', fontWeight: 'bold' }}>{u.nip}</td>
-                        <td style={{ padding: '12px' }}>{u.nama}</td>
-                        <td style={{ padding: '12px', textTransform: 'capitalize' }}>{u.role}</td>
-                        <td style={{ padding: '12px' }}>{u.bagian || 'Umum'}</td>
-                        <td style={{ padding: '12px' }}>
-                          {u.device_id ? (
-                            <span style={{ color: '#10b981', fontSize: '11px', fontWeight: 'bold' }}>🔒 Terkunci</span>
-                          ) : (
-                            <span style={{ color: '#ef4444', fontSize: '11px', fontWeight: 'bold' }}>🔓 Belum Login</span>
-                          )}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                {filteredKaryawan.length === 0 ? (
+                  <div style={{
+                    textAlign: 'center', padding: '40px', color: '#94a3b8',
+                    background: 'white', borderRadius: '16px', fontSize: '13px'
+                  }}>Tidak ada karyawan ditemukan</div>
+                ) : filteredKaryawan.map((u, i) => (
+                  <div key={i} style={{
+                    background: 'white', padding: '14px 16px', borderRadius: '14px',
+                    boxShadow: '0 2px 8px rgba(0,0,0,0.04)',
+                    display: 'flex', alignItems: 'center', gap: '12px'
+                  }}>
+                    <div style={{
+                      width: '42px', height: '42px', borderRadius: '12px',
+                      background: 'linear-gradient(135deg, #3b82f6, #1e40af)',
+                      display: 'flex', justifyContent: 'center', alignItems: 'center',
+                      color: 'white', fontWeight: '800', fontSize: '16px', flexShrink: 0
+                    }}>{u.nama?.charAt(0).toUpperCase()}</div>
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div style={{ fontWeight: '700', fontSize: '13px', color: '#1e293b' }}>{u.nama}</div>
+                      <div style={{ fontSize: '11px', color: '#64748b', marginTop: '2px' }}>
+                        {u.nip} · {u.bagian || 'Umum'} · <span style={{ textTransform: 'capitalize' }}>{u.role}</span>
+                      </div>
+                    </div>
+                    <div style={{
+                      padding: '4px 8px', borderRadius: '8px', fontSize: '10px', fontWeight: '700',
+                      background: u.device_id ? '#d1fae5' : '#fee2e2',
+                      color: u.device_id ? '#065f46' : '#991b1b'
+                    }}>{u.device_id ? '🔒' : '🔓'}</div>
+                  </div>
+                ))}
               </div>
             )}
           </>
         )}
       </div>
+    </div>
+  );
+}
+
+function MiniStat({ label, value, icon, color }) {
+  return (
+    <div style={{
+      background: 'white', padding: '14px', borderRadius: '14px',
+      boxShadow: '0 2px 8px rgba(0,0,0,0.04)'
+    }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
+        <span style={{ fontSize: '16px' }}>{icon}</span>
+        <span style={{ fontSize: '20px', fontWeight: '900', color }}>{value}</span>
+      </div>
+      <div style={{ fontSize: '10.5px', color: '#64748b', fontWeight: '600' }}>{label}</div>
     </div>
   );
 }
