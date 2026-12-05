@@ -12,13 +12,24 @@ export default function Admin() {
   const [dataKaryawan, setDataKaryawan] = useState([]);
   const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
-    // Cek apakah user adalah admin
-    supabase.auth.getUser().then(async ({ data: { user } }) => {
-      if (!user) return navigate('/');
+    useEffect(() => {
+    // 1. Cek sesi login terlebih dahulu (menunggu sampai siap)
+    const checkSession = async () => {
+      const { data: { session } } = await supabase.auth.getSession();
       
-      const { data: profile } = await supabase.from('users').select('role').eq('id', user.id).single();
+      if (!session) {
+        alert("Sesi habis, silakan login ulang.");
+        return navigate('/');
+      }
+
+      // 2. Jika ada sesi, ambil data profilnya
+      const { data: profile } = await supabase
+        .from('users')
+        .select('role')
+        .eq('id', session.user.id)
+        .single();
       
+      // 3. Validasi apakah dia Admin/HR
       if (profile?.role !== 'admin' && profile?.role !== 'hr') {
         alert("Akses Ditolak! Anda bukan Admin.");
         return navigate('/dashboard');
@@ -26,7 +37,20 @@ export default function Admin() {
       
       setRole(profile.role);
       fetchData();
+    };
+
+    checkSession();
+
+    // Opsional: Pantau jika user tiba-tiba logout
+    const { data: authListener } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event === 'SIGNED_OUT') {
+        navigate('/');
+      }
     });
+
+    return () => {
+      authListener.subscription.unsubscribe();
+    };
   }, [navigate]);
 
   const fetchData = async () => {

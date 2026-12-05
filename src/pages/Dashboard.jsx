@@ -27,14 +27,21 @@ export default function Dashboard() {
     }
   }, [darkMode]);
 
-  useEffect(() => {
-    supabase.auth.getUser().then(async ({ data: { user } }) => {
-      if (user) {
-        const { data: profile } = await supabase.from('users').select('nama, nip, role').eq('id', user.id).single();
-        if (profile) setUser(profile);
+    useEffect(() => {
+    supabase.auth.getSession().then(async ({ data: { session } }) => {
+      if (!session) {
+        return navigate('/'); // Tendang ke login jika belum masuk
       }
+      
+      const { data: profile } = await supabase
+        .from('users')
+        .select('nama, nip, role')
+        .eq('id', session.user.id)
+        .single();
+        
+      if (profile) setUser(profile);
     });
-  }, []);
+  }, [navigate]);
 
   const handleLogout = async () => {
     await supabase.auth.signOut();
