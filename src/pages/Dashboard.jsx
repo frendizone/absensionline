@@ -67,7 +67,7 @@ export default function Dashboard() {
   else if (jam >= 11 && jam < 15) sapaan = "Siang";
   else if (jam >= 15 && jam < 18) sapaan = "Sore";
 
-  // --- LOGIKA FORMAT TANGGAL & JAM ---
+    // --- LOGIKA FORMAT TANGGAL & JAM ---
   const tanggalStr = waktu.toLocaleDateString("id-ID", { day: 'numeric', month: 'short', year: 'numeric' });
   const jamStr = waktu.toLocaleTimeString("id-ID", { hour: '2-digit', minute: '2-digit' });
 
