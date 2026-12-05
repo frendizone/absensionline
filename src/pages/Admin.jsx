@@ -49,6 +49,23 @@ export default function Admin() {
     navigate('/');
   };
 
+  // FUNGSI RESET DEVICE
+  const handleResetDevice = async (userId, nama) => {
+    if (!confirm(`Reset perangkat untuk ${nama}?\n\nKaryawan akan bisa login di HP baru, dan HP lama tidak akan bisa digunakan lagi.`)) return;
+    
+    const { error } = await supabase
+      .from('users')
+      .update({ device_id: null })
+      .eq('id', userId);
+
+    if (error) {
+      showToast('Gagal mereset perangkat: ' + error.message, 'error');
+    } else {
+      showToast(`Perangkat ${nama} berhasil di-reset!`, 'success');
+      fetchData(); // Refresh data tabel
+    }
+  };
+
   const exportCSV = () => {
     const rows = [['Waktu', 'Nama', 'NIP', 'Bagian', 'Tipe', 'Status']];
     filteredAbsensi.forEach(h => {
@@ -250,11 +267,29 @@ export default function Admin() {
                         {u.nip} · {u.bagian || 'Umum'} · <span style={{ textTransform: 'capitalize' }}>{u.role}</span>
                       </div>
                     </div>
-                    <div style={{
-                      padding: '4px 8px', borderRadius: '8px', fontSize: '10px', fontWeight: '700',
-                      background: u.device_id ? '#d1fae5' : '#fee2e2',
-                      color: u.device_id ? '#065f46' : '#991b1b'
-                    }}>{u.device_id ? '🔒' : '🔓'}</div>
+                    
+                    {/* AREA STATUS & TOMBOL RESET */}
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
+                      <div style={{
+                        padding: '4px 8px', borderRadius: '8px', fontSize: '10px', fontWeight: '700',
+                        background: u.device_id ? '#d1fae5' : '#fee2e2',
+                        color: u.device_id ? '#065f46' : '#991b1b'
+                      }}>{u.device_id ? '🔒' : '🔓'}</div>
+                      
+                      {u.device_id && (
+                        <button
+                          onClick={() => handleResetDevice(u.id, u.nama)}
+                          title="Reset Perangkat"
+                          style={{
+                            background: '#fee2e2', border: 'none', color: '#ef4444',
+                            padding: '4px 8px', borderRadius: '8px', fontSize: '10px',
+                            fontWeight: '700', cursor: 'pointer'
+                          }}
+                        >
+                          Reset
+                        </button>
+                      )}
+                    </div>
                   </div>
                 ))}
               </div>

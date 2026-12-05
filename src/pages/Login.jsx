@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { supabase } from '../lib/supabaseClient';
 import { useNavigate } from 'react-router-dom';
 import { useToast, ToastContainer } from '../components/Toast';
+import { getDeviceId } from '../lib/deviceId';
 
 export default function Login() {
   const [nip, setNip] = useState('');
@@ -24,14 +25,57 @@ export default function Login() {
     setLoading(true);
 
     const email = `${nip.trim()}@agungtex.com`;
-    const { error } = await supabase.auth.signInWithPassword({ email, password });
+    
+    // 1. PROSES AUTENTIKASI SUPABASE
+    const { data: authData, error: authError } = await supabase.auth.signInWithPassword({ email, password });
 
-    setLoading(false);
-    if (error) return showToast('NIP atau password salah', 'error');
+    if (authError) {
+      setLoading(false);
+      return showToast('NIP atau password salah', 'error');
+    }
 
+    // 2. VALIDASI DEVICE ID (1 AKUN 1 DEVICE)
+    const currentDeviceId = getDeviceId();
+    
+    // Ambil data device_id user dari tabel 'users'
+    const { data: userProfile, error: profileError } = await supabase
+      .from('users')
+      .select('device_id')
+      .eq('id', authData.user.id)
+      .single();
+
+    if (profileError) {
+      await supabase.auth.signOut();
+      setLoading(false);
+      return showToast('Gagal memverifikasi data pengguna.', 'error');
+    }
+
+    if (userProfile.device_id) {
+      // Jika user sudah punya device_id, dan beda dengan device saat ini -> TOLAK
+      if (userProfile.device_id !== currentDeviceId) {
+        await supabase.auth.signOut(); // Batalkan login
+        setLoading(false);
+        return showToast('❌ Akun ini sudah terikat di perangkat lain. Hubungi Admin.', 'error', 5000);
+      }
+    } else {
+      // Jika belum punya device_id (login pertama), ikat device ini
+      const { error: updateError } = await supabase
+        .from('users')
+        .update({ device_id: currentDeviceId })
+        .eq('id', authData.user.id);
+        
+      if (updateError) {
+        await supabase.auth.signOut();
+        setLoading(false);
+        return showToast('Gagal mengikat perangkat.', 'error');
+      }
+    }
+
+    // 3. LOGIN BERHASIL
     if (remember) localStorage.setItem('remembered_nip', nip.trim());
     else localStorage.removeItem('remembered_nip');
 
+    setLoading(false);
     showToast('Login berhasil!', 'success', 1500);
     setTimeout(() => navigate('/dashboard'), 500);
   };
