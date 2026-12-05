@@ -34,13 +34,10 @@ export default function Login() {
       return showToast('NIP atau password salah', 'error');
     }
 
-    // 2. VALIDASI DEVICE ID (1 AKUN 1 DEVICE)
-    const currentDeviceId = getDeviceId();
-    
-    // Ambil data device_id user dari tabel 'users'
+    // 2. AMBIL DATA PROFIL UNTUK CEK ROLE DAN DEVICE ID
     const { data: userProfile, error: profileError } = await supabase
       .from('users')
-      .select('device_id')
+      .select('role, device_id')
       .eq('id', authData.user.id)
       .single();
 
@@ -50,28 +47,36 @@ export default function Login() {
       return showToast('Gagal memverifikasi data pengguna.', 'error');
     }
 
-    if (userProfile.device_id) {
-      // Jika user sudah punya device_id, dan beda dengan device saat ini -> TOLAK
-      if (userProfile.device_id !== currentDeviceId) {
-        await supabase.auth.signOut(); // Batalkan login
-        setLoading(false);
-        return showToast('❌ Akun ini sudah terikat di perangkat lain. Hubungi Admin.', 'error', 5000);
-      }
-    } else {
-      // Jika belum punya device_id (login pertama), ikat device ini
-      const { error: updateError } = await supabase
-        .from('users')
-        .update({ device_id: currentDeviceId })
-        .eq('id', authData.user.id);
-        
-      if (updateError) {
-        await supabase.auth.signOut();
-        setLoading(false);
-        return showToast('Gagal mengikat perangkat.', 'error');
+    // 3. VALIDASI DEVICE ID (1 AKUN 1 DEVICE)
+    // BYPASS ATURAN HANYA JIKA ROLE ADALAH ADMIN
+    const isAdmin = userProfile.role === 'admin';
+
+    if (!isAdmin) {
+      const currentDeviceId = getDeviceId();
+
+      if (userProfile.device_id) {
+        // Jika user sudah punya device_id, dan beda dengan device saat ini -> TOLAK
+        if (userProfile.device_id !== currentDeviceId) {
+          await supabase.auth.signOut();
+          setLoading(false);
+          return showToast('❌ Akun ini sudah terikat di perangkat lain. Hubungi Admin.', 'error', 5000);
+        }
+      } else {
+        // Jika belum punya device_id (login pertama), ikat device ini
+        const { error: updateError } = await supabase
+          .from('users')
+          .update({ device_id: currentDeviceId })
+          .eq('id', authData.user.id);
+          
+        if (updateError) {
+          await supabase.auth.signOut();
+          setLoading(false);
+          return showToast('Gagal mengikat perangkat.', 'error');
+        }
       }
     }
 
-    // 3. LOGIN BERHASIL
+    // 4. LOGIN BERHASIL
     if (remember) localStorage.setItem('remembered_nip', nip.trim());
     else localStorage.removeItem('remembered_nip');
 
