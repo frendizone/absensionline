@@ -4,18 +4,33 @@ import { supabase } from '../lib/supabaseClient';
 
 export default function Dashboard() {
   const navigate = useNavigate();
-  const [user, setUser] = useState({ nama: 'Karyawan', nip: '-' });
-  const [tanggal, setTanggal] = useState('');
+  const [user, setUser] = useState({ nama: 'Karyawan', nip: '-', role: 'staff' });
+  const [waktu, setWaktu] = useState(new Date());
+  
+  // State untuk dark mode
+  const [darkMode, setDarkMode] = useState(localStorage.getItem('theme') === 'dark');
 
   useEffect(() => {
-    // Format tanggal hari ini
-    const options = { day: 'numeric', month: 'short', year: 'numeric' };
-    setTanggal(new Date().toLocaleDateString("id-ID", options));
+    // Efek untuk jam realtime
+    const timer = setInterval(() => setWaktu(new Date()), 1000);
+    return () => clearInterval(timer);
+  }, []);
 
-    // Ambil data user yang login
+  useEffect(() => {
+    // Simpan tema ke localStorage
+    if (darkMode) {
+      document.body.classList.add('dark-mode');
+      localStorage.setItem('theme', 'dark');
+    } else {
+      document.body.classList.remove('dark-mode');
+      localStorage.setItem('theme', 'light');
+    }
+  }, [darkMode]);
+
+  useEffect(() => {
     supabase.auth.getUser().then(async ({ data: { user } }) => {
       if (user) {
-        const { data: profile } = await supabase.from('users').select('nama, nip').eq('id', user.id).single();
+        const { data: profile } = await supabase.from('users').select('nama, nip, role').eq('id', user.id).single();
         if (profile) setUser(profile);
       }
     });
@@ -26,152 +41,156 @@ export default function Dashboard() {
     navigate('/');
   };
 
+  // --- LOGIKA SAPAAN OTOMATIS ---
+  const jam = waktu.getHours();
+  let sapaan = "Malam";
+  if (jam >= 4 && jam < 11) sapaan = "Pagi";
+  else if (jam >= 11 && jam < 15) sapaan = "Siang";
+  else if (jam >= 15 && jam < 18) sapaan = "Sore";
+
+  // --- LOGIKA FORMAT TANGGAL & JAM ---
+  const tanggalStr = waktu.toLocaleDateString("id-ID", { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  const jamStr = waktu.toLocaleTimeString("id-ID", { hour12: false });
+
+  // Tema warna dasar (menyesuaikan dark mode)
+  const isDark = darkMode;
+  const bgMain = isDark ? '#0f172a' : '#f4f7fb';
+  const bgCard = isDark ? '#1e293b' : '#ffffff';
+  const textMain = isDark ? '#f8fafc' : '#1e293b';
+  const textMuted = isDark ? '#94a3b8' : '#64748b';
+
   return (
-    <div style={{ minHeight: '100vh', backgroundColor: '#f4f7fb', display: 'flex', flexDirection: 'column' }}>
+    <div style={{ minHeight: '100vh', backgroundColor: bgMain, display: 'flex', flexDirection: 'column', fontFamily: 'Inter, sans-serif', transition: '0.3s' }}>
       
       {/* ========================================== */}
-      {/* HEADER BIRU MELENGKUNG                     */}
+      {/* HEADER BIRU                                */}
       {/* ========================================== */}
       <div style={{ 
-        background: 'linear-gradient(135deg, #0f2b5b 0%, #1e4a9e 100%)', 
-        padding: '25px 20px 70px 20px', 
-        borderBottomLeftRadius: '24px', 
-        borderBottomRightRadius: '24px', 
+        background: 'linear-gradient(135deg, #1e3a8a 0%, #3b82f6 100%)', 
+        padding: '30px 20px 60px 20px', 
+        borderBottomLeftRadius: '30px', 
+        borderBottomRightRadius: '30px', 
         color: 'white',
         position: 'relative'
       }}>
-        {/* Top Bar (Logo, Icon Settings, Notif, Profil) */}
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '25px' }}>
-          <div style={{ fontSize: '20px', fontWeight: '900', letterSpacing: '1px' }}>DigiSME</div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '15px' }}>
-            <span style={{ fontSize: '18px', cursor: 'pointer' }}>⚙️</span>
-            <span style={{ fontSize: '18px', cursor: 'pointer' }}>🔔</span>
-            {/* Avatar Bulat */}
-            <div style={{ width: '35px', height: '35px', borderRadius: '50%', backgroundColor: '#e2e8f0', overflow: 'hidden', display: 'flex', justifyContent: 'center', alignItems: 'center' }}>
-              <img src="https://api.dicebear.com/7.x/avataaars/svg?seed=Felix" alt="avatar" style={{ width: '100%', height: '100%' }} />
-            </div>
+        {/* Top Bar */}
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+          <div>
+            <p style={{ fontSize: '14px', fontWeight: '600', margin: 0, letterSpacing: '1px', textTransform: 'uppercase' }}>
+              Selamat {sapaan}, {user.nama}!
+            </p>
+            <h1 style={{ fontSize: '22px', fontWeight: '900', marginTop: '5px' }}>NIP: {user.nip}</h1>
+          </div>
+          
+          <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
+            {/* Tombol Admin (Hanya muncul jika role admin) */}
+            {(user.role === 'admin' || user.role === 'hr') && (
+              <button onClick={() => navigate('/admin')} style={{ background: 'rgba(255,255,255,0.2)', border: 'none', color: 'white', padding: '8px 12px', borderRadius: '8px', fontWeight: 'bold', fontSize: '12px', cursor: 'pointer' }}>
+                👨‍💼 Admin
+              </button>
+            )}
+            {/* Tombol Tema */}
+            <button onClick={() => setDarkMode(!darkMode)} style={{ background: 'rgba(255,255,255,0.2)', border: 'none', color: 'white', width: '35px', height: '35px', borderRadius: '50%', cursor: 'pointer', display: 'flex', justifyContent: 'center', alignItems: 'center', fontSize: '16px' }}>
+              {darkMode ? '☀️' : '🌙'}
+            </button>
           </div>
         </div>
-
-        {/* Sapaan */}
-        <p style={{ fontSize: '14px', fontWeight: 'bold', textTransform: 'uppercase', letterSpacing: '1px', margin: 0 }}>
-          HALO, {user.nama}!
-        </p>
-        <p style={{ fontSize: '12px', opacity: 0.8, marginTop: '4px' }}>Karyawan Aktif</p>
       </div>
 
       {/* ========================================== */}
-      {/* KARTU MELAYANG (BANNER INFORMASI)          */}
+      {/* KARTU MELAYANG (INFO TANGGAL & JAM)        */}
       {/* ========================================== */}
       <div style={{ 
-        backgroundColor: 'white', 
-        margin: '-45px 20px 20px 20px', 
-        padding: '20px', 
-        borderRadius: '16px', 
-        boxShadow: '0 10px 25px -5px rgba(0,0,0,0.1)',
-        display: 'flex',
-        justifyContent: 'space-between',
-        alignItems: 'center',
-        position: 'relative',
-        zIndex: 10
+        backgroundColor: bgCard, margin: '-40px 20px 20px 20px', padding: '20px', borderRadius: '20px', 
+        boxShadow: '0 10px 25px -5px rgba(0,0,0,0.1)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', zIndex: 10
       }}>
         <div>
-          <p style={{ fontWeight: '900', fontSize: '16px', color: '#1e293b', margin: 0 }}>{tanggal}</p>
-          <p style={{ fontSize: '13px', color: '#64748b', marginTop: '4px' }}>Horee! Hari ini hari gajian! Beri hadiah untuk dirimu 🎉</p>
+          <p style={{ fontWeight: '800', fontSize: '16px', color: textMain, margin: 0 }}>{tanggalStr}</p>
+          <p style={{ fontSize: '14px', color: '#3b82f6', fontWeight: 'bold', marginTop: '4px', fontVariantNumeric: 'tabular-nums' }}>
+            {jamStr} WIB
+          </p>
         </div>
-        <div style={{ fontSize: '30px' }}>🎉</div>
-        <button style={{ position: 'absolute', top: '10px', right: '10px', background: 'none', border: 'none', color: '#94a3b8', cursor: 'pointer' }}>✕</button>
+        <div style={{ fontSize: '30px' }}>✨</div>
       </div>
 
       {/* ========================================== */}
-      {/* GRID MENU FITUR                            */}
+      {/* GRID MENU                                  */}
       {/* ========================================== */}
       <div style={{ padding: '0 20px', flex: 1 }}>
-        <h2 style={{ textAlign: 'center', fontSize: '16px', fontWeight: 'bold', marginBottom: '25px', color: '#1e293b' }}>
-          Mau absen apa hari ini?
+        <h2 style={{ textAlign: 'center', fontSize: '16px', fontWeight: 'bold', marginBottom: '25px', color: textMain }}>
+          Dashboard
         </h2>
         
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '25px 10px', textAlign: 'center' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '20px 15px', textAlign: 'center' }}>
           
-          {/* 1. ABSENSI */}
+          {/* Attendance */}
           <div onClick={() => navigate('/attendance')} style={{ cursor: 'pointer', display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
-            <div style={{ 
-              backgroundColor: '#f8fafc', width: '65px', height: '65px', borderRadius: '50%', 
-              display: 'flex', alignItems: 'center', justifyContent: 'center', 
-              marginBottom: '10px', boxShadow: '0 4px 10px rgba(0,0,0,0.05)',
-              border: '1px solid #e2e8f0'
-            }}>
-              {/* Ikon SVG Jam/Absensi */}
-              <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#3b82f6" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <circle cx="12" cy="12" r="10"></circle>
-                <polyline points="12 6 12 12 16 14"></polyline>
-              </svg>
+            <div style={{ backgroundColor: bgCard, width: '65px', height: '65px', borderRadius: '20px', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: '10px', boxShadow: '0 4px 10px rgba(0,0,0,0.05)' }}>
+              <span style={{ fontSize: '28px' }}>⏱️</span>
             </div>
-            <span style={{ fontSize: '13px', fontWeight: '600', color: '#475569' }}>Absensi</span>
+            <span style={{ fontSize: '13px', fontWeight: '600', color: textMain }}>Absensi</span>
           </div>
 
-          {/* 2. CUTI */}
-          <div onClick={() => alert('Fitur Cuti sedang dalam pengembangan.')} style={{ cursor: 'pointer', display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
-            <div style={{ 
-              backgroundColor: '#f8fafc', width: '65px', height: '65px', borderRadius: '50%', 
-              display: 'flex', alignItems: 'center', justifyContent: 'center', 
-              marginBottom: '10px', boxShadow: '0 4px 10px rgba(0,0,0,0.05)',
-              border: '1px solid #e2e8f0'
-            }}>
-              {/* Ikon SVG Kalender/Cuti */}
-              <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#6366f1" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
-                <line x1="16" y1="2" x2="16" y2="6"></line>
-                <line x1="8" y1="2" x2="8" y2="6"></line>
-                <line x1="3" y1="10" x2="21" y2="10"></line>
-              </svg>
+          {/* Leave */}
+          <div onClick={() => alert('Fitur Cuti segera hadir!')} style={{ cursor: 'pointer', display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+            <div style={{ backgroundColor: bgCard, width: '65px', height: '65px', borderRadius: '20px', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: '10px', boxShadow: '0 4px 10px rgba(0,0,0,0.05)' }}>
+              <span style={{ fontSize: '28px' }}>📅</span>
             </div>
-            <span style={{ fontSize: '13px', fontWeight: '600', color: '#475569' }}>Cuti</span>
+            <span style={{ fontSize: '13px', fontWeight: '600', color: textMain }}>Cuti</span>
           </div>
 
-          {/* 3. GAJI */}
-          <div onClick={() => alert('Fitur Gaji sedang dalam pengembangan.')} style={{ cursor: 'pointer', display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
-            <div style={{ 
-              backgroundColor: '#f8fafc', width: '65px', height: '65px', borderRadius: '50%', 
-              display: 'flex', alignItems: 'center', justifyContent: 'center', 
-              marginBottom: '10px', boxShadow: '0 4px 10px rgba(0,0,0,0.05)',
-              border: '1px solid #e2e8f0'
-            }}>
-              {/* Ikon SVG Uang/Gaji */}
-              <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#10b981" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <rect x="2" y="6" width="20" height="12" rx="2"></rect>
-                <circle cx="12" cy="12" r="2"></circle>
-                <path d="M6 12h.01M18 12h.01"></path>
-              </svg>
+          {/* Payslip */}
+          <div onClick={() => alert('Fitur Gaji segera hadir!')} style={{ cursor: 'pointer', display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+            <div style={{ backgroundColor: bgCard, width: '65px', height: '65px', borderRadius: '20px', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: '10px', boxShadow: '0 4px 10px rgba(0,0,0,0.05)' }}>
+              <span style={{ fontSize: '28px' }}>💵</span>
             </div>
-            <span style={{ fontSize: '13px', fontWeight: '600', color: '#475569' }}>Gaji</span>
+            <span style={{ fontSize: '13px', fontWeight: '600', color: textMain }}>Gaji</span>
           </div>
 
-        </div>
+          {/* Logout (di-grid) */}
+          <div onClick={handleLogout} style={{ cursor: 'pointer', display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+            <div style={{ backgroundColor: '#fee2e2', width: '65px', height: '65px', borderRadius: '20px', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: '10px', boxShadow: '0 4px 10px rgba(0,0,0,0.05)' }}>
+              <span style={{ fontSize: '28px' }}>🚪</span>
+            </div>
+            <span style={{ fontSize: '13px', fontWeight: '600', color: '#ef4444' }}>Keluar</span>
+          </div>
 
-        {/* Tombol Logout (Diletakkan di bawah, terpisah dari Grid) */}
-        <div style={{ marginTop: '40px', textAlign: 'center' }}>
-          <button onClick={handleLogout} style={{ background: 'none', border: 'none', color: '#ef4444', fontWeight: 'bold', fontSize: '14px', cursor: 'pointer' }}>
-            Keluar Akun
-          </button>
         </div>
       </div>
 
       {/* ========================================== */}
-      {/* FOOTER BANNER "REFER & EARN" (Opsional)    */}
+      {/* TOMBOL PINTASAN CEPAT (FINGER)             */}
       {/* ========================================== */}
-      <div style={{ 
-        backgroundColor: '#0f2b5b', margin: '20px', borderRadius: '16px', 
-        padding: '20px', display: 'flex', alignItems: 'center', gap: '15px', color: 'white'
-      }}>
-        <div style={{ fontSize: '30px' }}>📢</div>
-        <div style={{ flex: 1 }}>
-          <p style={{ fontWeight: 'bold', fontSize: '14px', margin: 0 }}>Ajak Rekan Kerja</p>
-          <p style={{ fontSize: '11px', opacity: 0.8, marginTop: '2px' }}>Sebarkan aplikasi ini dan dapatkan hadiah!</p>
-        </div>
-        <button style={{ backgroundColor: '#f59e0b', border: 'none', padding: '8px 12px', borderRadius: '20px', fontSize: '11px', fontWeight: 'bold', color: 'white' }}>
-          Undang
+      <div style={{ textAlign: 'center', padding: '30px 20px 40px 20px' }}>
+        <button 
+          onClick={() => navigate('/attendance')}
+          style={{ 
+            width: '75px', height: '75px', borderRadius: '50%', backgroundColor: '#2563eb', 
+            border: '5px solid ' + (isDark ? '#334155' : '#e2e8f0'), 
+            color: 'white', fontSize: '32px', cursor: 'pointer', 
+            display: 'flex', justifyContent: 'center', alignItems: 'center', margin: '0 auto',
+            boxShadow: '0 10px 20px rgba(37, 99, 235, 0.3)',
+            transition: '0.2s'
+          }}
+          onMouseDown={(e) => e.currentTarget.style.transform = 'scale(0.95)'}
+          onMouseUp={(e) => e.currentTarget.style.transform = 'scale(1)'}
+          onMouseLeave={(e) => e.currentTarget.style.transform = 'scale(1)'}
+          title="Mulai Absen Cepat"
+        >
+          {/* Ikon Sidik Jari (Fingerprint) */}
+          <svg width="38" height="38" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M12 10a2 2 0 0 0-2 2c0 1.02-.1 2.51-.26 4"></path>
+            <path d="M14 13.12c0 2.38 0 6.38-1 8.88"></path>
+            <path d="M17.29 21.02c.12-.6.43-2.3.5-3.02"></path>
+            <path d="M2 12a10 10 0 0 1 18-6"></path>
+            <path d="M2 16h.01"></path>
+            <path d="M21.8 16c.2-2 .131-5.354 0-6"></path>
+            <path d="M5 19.5C5.5 18 6 15 6 12a6 6 0 0 1 .34-2"></path>
+            <path d="M8.65 22c.21-.66.45-1.32.57-2"></path>
+            <path d="M9 6.8a6 6 0 0 1 9 5.2v2"></path>
+          </svg>
         </button>
+        <p style={{ marginTop: '15px', fontSize: '13px', fontWeight: 'bold', color: textMain }}>Mulai Absen Cepat</p>
       </div>
 
     </div>
