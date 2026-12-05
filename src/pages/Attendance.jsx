@@ -1,42 +1,62 @@
 import { useState, useEffect } from 'react';
-import { supabase } from '../lib/supabaseClient';
-import { ArrowLeft } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
+import { supabase } from '../lib/supabaseClient';
 
 export default function Attendance() {
-  const [locationStatus, setLocationStatus] = useState('Mengambil lokasi...');
   const navigate = useNavigate();
+  const [locationStatus, setLocationStatus] = useState('Mengambil lokasi...');
+  const [coords, setCoords] = useState(null);
 
   useEffect(() => {
-    // Logika GPS diletakkan di sini saat komponen dimuat
-    navigator.geolocation.getCurrentPosition(
-      (pos) => setLocationStatus(`Lat: ${pos.coords.latitude}, Lng: ${pos.coords.longitude}`),
-      (err) => setLocationStatus('Gagal ambil lokasi')
-    );
+    if (navigator.geolocation) {
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          setCoords({ lat: pos.coords.latitude, lng: pos.coords.longitude });
+          setLocationStatus('✅ Lokasi ditemukan');
+        },
+        (err) => {
+          setLocationStatus('❌ Gagal mengambil lokasi. Izinkan GPS.');
+        }
+      );
+    } else {
+      setLocationStatus('❌ Browser tidak mendukung GPS');
+    }
   }, []);
 
   const handleAbsen = async (type) => {
-    // Logika simpan ke Supabase (sama seperti app.js sebelumnya)
-    // ...
-    alert(`Berhasil ${type}`);
+    if (!coords) return alert("Tunggu lokasi terdeteksi!");
+    
+    // Simpan ke Supabase (Contoh Sederhana)
+    const { error } = await supabase.from('absensi').insert({
+      uid: (await supabase.auth.getUser()).data.user.id,
+      type: type,
+      lat: coords.lat,
+      lng: coords.lng,
+      jarak: 0, // Nanti dihitung dengan rumus Haversine
+      kantor: "Kantor Pusat"
+    });
+
+    if (error) alert("Gagal absen: " + error.message);
+    else alert(`✅ Berhasil ${type === 'in' ? 'Check-In' : 'Check-Out'}!`);
   };
 
   return (
-    <div className="p-4 bg-gray-50 min-h-screen">
-      <button onClick={() => navigate('/dashboard')} className="flex items-center text-blue-600 mb-4 font-semibold">
-        <ArrowLeft size={16} className="mr-2" /> Kembali ke Menu
+    <div style={{ padding: '20px', backgroundColor: '#f3f4f6', minHeight: '100vh' }}>
+      <button onClick={() => navigate('/dashboard')} style={{ background: 'none', border: 'none', color: '#3b82f6', fontWeight: 'bold', marginBottom: '20px', cursor: 'pointer' }}>
+        ⬅️ Kembali ke Menu
       </button>
 
-      <div className="bg-white p-5 rounded-2xl shadow-sm mb-4">
-        <h2 className="font-bold mb-2">Status Lokasi</h2>
-        <p className="text-sm">{locationStatus}</p>
+      <div style={{ backgroundColor: 'white', padding: '20px', borderRadius: '16px', marginBottom: '20px' }}>
+        <h2 style={{ fontSize: '16px', fontWeight: 'bold', marginBottom: '10px' }}>Status Lokasi</h2>
+        <p>{locationStatus}</p>
+        {coords && <p style={{ fontSize: '12px', color: 'gray' }}>Lat: {coords.lat}, Lng: {coords.lng}</p>}
       </div>
 
-      <div className="bg-white p-5 rounded-2xl shadow-sm space-y-3">
-        <button onClick={() => handleAbsen('in')} className="w-full bg-green-500 text-white p-4 rounded-xl font-bold">
+      <div style={{ backgroundColor: 'white', padding: '20px', borderRadius: '16px' }}>
+        <button onClick={() => handleAbsen('in')} style={{ width: '100%', padding: '15px', backgroundColor: '#10b981', color: 'white', border: 'none', borderRadius: '10px', fontWeight: 'bold', marginBottom: '10px', cursor: 'pointer' }}>
           ✅ Check-In
         </button>
-        <button onClick={() => handleAbsen('out')} className="w-full bg-red-500 text-white p-4 rounded-xl font-bold">
+        <button onClick={() => handleAbsen('out')} style={{ width: '100%', padding: '15px', backgroundColor: '#ef4444', color: 'white', border: 'none', borderRadius: '10px', fontWeight: 'bold', cursor: 'pointer' }}>
           🚪 Check-Out
         </button>
       </div>

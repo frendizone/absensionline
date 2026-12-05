@@ -6,44 +6,37 @@ export default function Login() {
   const [nip, setNip] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
+  const [loading, setLoading] = useState(false);
   const navigate = useNavigate();
 
   const handleLogin = async (e) => {
     e.preventDefault();
     setError('');
-    const email = `${nip}@agungtex.com`;
+    setLoading(true);
 
-    const { data, error } = await supabase.auth.signInWithPassword({ email, password });
+    const email = `${nip}@agungtex.com`;
+    const { error } = await supabase.auth.signInWithPassword({ email, password });
 
     if (error) {
       setError("NIP atau password salah");
+      setLoading(false);
     } else {
-      // Cek Device ID, Profile, dll di sini (mirip app.js sebelumnya)
-      navigate('/dashboard'); // Pindah ke halaman Dashboard
+      navigate('/dashboard'); // Pindah ke Dashboard
     }
   };
 
   return (
-    <div className="flex flex-col items-center justify-center min-h-screen bg-gray-100 p-4">
-      <div className="w-full max-w-sm bg-white p-6 rounded-2xl shadow-lg">
-        <h1 className="text-2xl font-bold text-center mb-6">Login Karyawan</h1>
-        {error && <p className="text-red-500 text-sm mb-4 text-center">{error}</p>}
+    <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '100vh', backgroundColor: '#f3f4f6' }}>
+      <div style={{ backgroundColor: 'white', padding: '40px', borderRadius: '16px', boxShadow: '0 4px 6px rgba(0,0,0,0.1)', width: '100%', maxWidth: '400px' }}>
+        <h1 style={{ textAlign: 'center', marginBottom: '30px', fontSize: '24px', fontWeight: 'bold' }}>Login Karyawan</h1>
         
-        <form onSubmit={handleLogin} className="flex flex-col gap-4">
-          <input 
-            type="text" 
-            placeholder="Masukkan NIP" 
-            className="p-3 border rounded-xl"
-            value={nip} onChange={(e) => setNip(e.target.value)}
-          />
-          <input 
-            type="password" 
-            placeholder="Password" 
-            className="p-3 border rounded-xl"
-            value={password} onChange={(e) => setPassword(e.target.value)}
-          />
-          <button type="submit" className="bg-blue-600 text-white p-3 rounded-xl font-bold hover:bg-blue-700">
-            Masuk Sistem
+        {error && <p style={{ color: 'red', textAlign: 'center', marginBottom: '15px' }}>{error}</p>}
+        
+        <form onSubmit={handleLogin} style={{ display: 'flex', flexDirection: 'column', gap: '15px' }}>
+          <input type="text" placeholder="Masukkan NIP" value={nip} onChange={(e) => setNip(e.target.value)} style={{ padding: '12px', borderRadius: '8px', border: '1px solid #ccc' }} />
+          <input type="password" placeholder="Masukkan Password" value={password} onChange={(e) => setPassword(e.target.value)} style={{ padding: '12px', borderRadius: '8px', border: '1px solid #ccc' }} />
+          <button type="submit" disabled={loading} style={{ backgroundColor: '#2563eb', color: 'white', padding: '12px', borderRadius: '8px', border: 'none', cursor: 'pointer', fontWeight: 'bold' }}>
+            {loading ? 'Memproses...' : 'Masuk Sistem'}
           </button>
         </form>
       </div>
