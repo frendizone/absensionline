@@ -123,10 +123,7 @@ export default function Dashboard() {
       {/* ========================================== */}
       {/* GRID MENU                                  */}
       {/* ========================================== */}
-      <div style={{ padding: '0 20px', flex: 1 }}>
-        <h2 style={{ textAlign: 'center', fontSize: '16px', fontWeight: 'bold', marginBottom: '25px', color: textMain }}>
-          Dashboard
-        </h2>
+      
         
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '20px 15px', textAlign: 'center' }}>
           
