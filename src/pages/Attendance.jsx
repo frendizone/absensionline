@@ -4,9 +4,9 @@ import { supabase } from '../lib/supabaseClient';
 
 // Konfigurasi Kantor (Bisa dipindah ke database nanti)
 const KANTOR = {
-  lat: -7.5448138, // Ganti dengan koordinat kantor Anda
-  lng: 110,8914209
-  radius: 30,    // Dalam meter
+  lat: -6.200000, // Ganti dengan koordinat kantor Anda
+  lng: 106.816666,
+  radius: 100,    // Dalam meter
   nama: "Kantor Pusat"
 };
 
