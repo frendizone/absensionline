@@ -6,6 +6,8 @@ import AdminRekap from './pages/AdminRekap';
 import AdminKaryawan from './pages/AdminKaryawan';
 import AdminApproval from './pages/AdminApproval';
 import AdminJadwal from './pages/AdminJadwal';
+import AdminManajemenShift from './pages/AdminManajemenShift';
+import AdminGroupShift from './pages/AdminGroupShift';
 import History from './pages/History';
 import Placeholder from './pages/Placeholder';
 import Jadwal from './pages/Jadwal';
@@ -24,6 +26,8 @@ export default function App() {
         <Route path="/admin/karyawan" element={<AdminKaryawan />} />
         <Route path="/admin/approval" element={<AdminApproval />} />
         <Route path="/admin/jadwal" element={<AdminJadwal />} />
+        <Route path="/admin/shift" element={<AdminManajemenShift />} />
+        <Route path="/admin/shift/group" element={<AdminGroupShift />} />
         
         <Route path="/history" element={<History />} />
         
