@@ -148,12 +148,12 @@ export default function Dashboard() {
   // KONFIGURASI MENU BERDASARKAN ROLE
   // ==========================================
   const getMenusForRole = () => {
-    if (isAdmin) {
+        if (isAdmin) {
       return [
         { icon: "📋", label: "Rekap", onClick: () => navigate('/admin/rekap') },
         { icon: "👥", label: "Karyawan", onClick: () => navigate('/admin/karyawan') },
         { icon: "✅", label: "Approval", onClick: () => navigate('/admin/approval') },
-        { icon: "⚙️", label: "Pengaturan", onClick: () => showToast('Fitur Pengaturan segera hadir!', 'info') },
+        { icon: "📅", label: "Jadwal", onClick: () => navigate('/admin/jadwal') },
       ];
     }
     
