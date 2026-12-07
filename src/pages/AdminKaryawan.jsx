@@ -3,6 +3,19 @@ import { useNavigate } from 'react-router-dom';
 import { supabase } from '../lib/supabaseClient';
 import { useToast, ToastContainer } from '../components/Toast';
 
+// Daftar Bagian / Divisi yang tersedia
+const BAGIAN_LIST = [
+  "Umum",
+  "Produksi",
+  "IT Support",
+  "HRD",
+  "Finance",
+  "Marketing",
+  "Gudang",
+  "Security",
+  "Maintenance"
+];
+
 export default function AdminKaryawan() {
   const navigate = useNavigate();
   const { toasts, showToast } = useToast();
@@ -90,7 +103,6 @@ export default function AdminKaryawan() {
       }
 
       // 1. Buat akun di Supabase Auth
-      // Catatan: Karena kita pakai email dummy, format harus valid
       const email = `${formData.nip.trim()}@agungtex.com`;
       
       const { data: authData, error: authError } = await supabase.auth.signUp({
@@ -248,12 +260,21 @@ export default function AdminKaryawan() {
 
               <div>
                 <label style={{ fontSize: '12px', fontWeight: '600', color: '#475569' }}>Bagian / Divisi</label>
-                <input type="text" value={formData.bagian} onChange={(e) => setFormData({...formData, bagian: e.target.value})} placeholder="Contoh: Produksi, IT, HRD" style={{ width: '100%', padding: '10px', borderRadius: '8px', border: '1px solid #cbd5e1', marginTop: '4px' }} />
+                {/* DROPDOWN BAGIAN */}
+                <select 
+                  value={formData.bagian} 
+                  onChange={(e) => setFormData({...formData, bagian: e.target.value})} 
+                  style={{ width: '100%', padding: '10px', borderRadius: '8px', border: '1px solid #cbd5e1', marginTop: '4px', backgroundColor: 'white' }}
+                >
+                  {BAGIAN_LIST.map((bagian, idx) => (
+                    <option key={idx} value={bagian}>{bagian}</option>
+                  ))}
+                </select>
               </div>
 
               <div>
                 <label style={{ fontSize: '12px', fontWeight: '600', color: '#475569' }}>Role Akses</label>
-                <select value={formData.role} onChange={(e) => setFormData({...formData, role: e.target.value})} style={{ width: '100%', padding: '10px', borderRadius: '8px', border: '1px solid #cbd5e1', marginTop: '4px' }}>
+                <select value={formData.role} onChange={(e) => setFormData({...formData, role: e.target.value})} style={{ width: '100%', padding: '10px', borderRadius: '8px', border: '1px solid #cbd5e1', marginTop: '4px', backgroundColor: 'white' }}>
                   <option value="staff">Karyawan (Staff)</option>
                   <option value="manager">Manager</option>
                   <option value="hr">HR</option>
