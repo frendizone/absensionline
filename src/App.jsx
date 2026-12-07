@@ -4,9 +4,9 @@ import Dashboard from './pages/Dashboard';
 import Attendance from './pages/Attendance';
 import AdminRekap from './pages/AdminRekap';
 import AdminKaryawan from './pages/AdminKaryawan';
+import AdminApproval from './pages/AdminApproval';
 import History from './pages/History';
 import Placeholder from './pages/Placeholder';
-// Import halaman baru
 import Jadwal from './pages/Jadwal';
 import IzinCuti from './pages/IzinCuti';
 import Lembur from './pages/Lembur';
@@ -21,6 +21,7 @@ export default function App() {
         
         <Route path="/admin/rekap" element={<AdminRekap />} />
         <Route path="/admin/karyawan" element={<AdminKaryawan />} />
+        <Route path="/admin/approval" element={<AdminApproval />} />
         
         <Route path="/history" element={<History />} />
         

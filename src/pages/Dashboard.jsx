@@ -20,7 +20,7 @@ export default function Dashboard() {
   const [totalHadir, setTotalHadir] = useState(0);
 
   // State Statistik Admin
-  const [adminStats, setAdminStats] = useState({ totalKaryawan: 0, hadirHariIni: 0, terlambat: 0, locked: 0 });
+  const [adminStats, setAdminStats] = useState({ totalKaryawan: 0, hadirHariIni: 0, terlambat: 0, locked: 0, pendingApproval: 0 });
 
   useEffect(() => {
     const timer = setInterval(() => setWaktu(new Date()), 1000);
@@ -67,7 +67,7 @@ export default function Dashboard() {
         const uniqDays = new Set((monthly || []).map(m => new Date(m.waktu).toDateString()));
         setTotalHadir(uniqDays.size);
       } 
-      // 3. Jika Admin, ambil data statistik keseluruhan
+      // 3. Jika Admin, ambil data statistik keseluruhan & Pending Approval
       else {
         const todayStr = new Date().toISOString().split('T')[0];
         
@@ -82,6 +82,10 @@ export default function Dashboard() {
         // Data Terkunci
         const { count: countLocked } = await supabase.from('users').select('*', { count: 'exact', head: true }).not('device_id', 'is', null);
 
+        // Data Pending Approval (Izin + Lembur)
+        const { count: countIzin } = await supabase.from('izin_cuti').select('*', { count: 'exact', head: true }).eq('status', 'Pending');
+        const { count: countLembur } = await supabase.from('lembur').select('*', { count: 'exact', head: true }).eq('status', 'Pending');
+
         const hadirSet = new Set();
         let terlambat = 0;
         
@@ -94,7 +98,8 @@ export default function Dashboard() {
           totalKaryawan: countKaryawan || 0,
           hadirHariIni: hadirSet.size,
           terlambat: terlambat,
-          locked: countLocked || 0
+          locked: countLocked || 0,
+          pendingApproval: (countIzin || 0) + (countLembur || 0)
         });
       }
 
@@ -123,7 +128,6 @@ export default function Dashboard() {
   const isAdmin = user.role === 'admin';
   const isManager = user.role === 'manager' || user.role === 'hr';
   
-  // Warna Header Berbeda untuk Admin/Manager vs Staff
   const headerGradient = isAdmin 
     ? 'linear-gradient(135deg, #0f2b5b 0%, #1e4a9e 100%)' 
     : isManager 
@@ -146,29 +150,28 @@ export default function Dashboard() {
   const getMenusForRole = () => {
     if (isAdmin) {
       return [
-        { icon: "📋", label: "Rekap Absensi", onClick: () => navigate('/admin/rekap') },
-        { icon: "👥", label: "Data Karyawan", onClick: () => navigate('/admin/karyawan') },
+        { icon: "📋", label: "Rekap", onClick: () => navigate('/admin/rekap') },
+        { icon: "👥", label: "Karyawan", onClick: () => navigate('/admin/karyawan') },
+        { icon: "✅", label: "Approval", onClick: () => navigate('/admin/approval') },
         { icon: "⚙️", label: "Pengaturan", onClick: () => showToast('Fitur Pengaturan segera hadir!', 'info') },
-        { icon: "📊", label: "Laporan", onClick: () => showToast('Fitur Laporan segera hadir!', 'info') },
       ];
     }
     
     if (isManager) {
       return [
         { icon: "⏱️", label: "Absensi", onClick: () => navigate('/attendance') },
-        { icon: "📋", label: "Rekap Tim", onClick: () => navigate('/admin/rekap') }, // Asumsi manager bisa lihat rekap
-        { icon: "📅", label: "Izin/Cuti", onClick: () => showToast('Fitur Izin/Cuti segera hadir!', 'info') },
-        { icon: "💵", label: "Slip Gaji", onClick: () => showToast('Fitur Slip Gaji segera hadir!', 'info') },
+        { icon: "📅", label: "Jadwal", onClick: () => navigate('/jadwal') },
+        { icon: "✈️", label: "Izin/Cuti", onClick: () => navigate('/izin-cuti') },
+        { icon: "🕒", label: "Lembur", onClick: () => navigate('/lembur') },
       ];
     }
 
-    // Di dalam Dashboard.jsx, pada getMenusForRole() untuk role staff/manager:
-
+    // Default Staff
     return [
       { icon: "⏱️", label: "Absensi", onClick: () => navigate('/attendance') },
-      { icon: "📅", label: "Jadwal", onClick: () => navigate('/jadwal') }, // BARU
-      { icon: "✈️", label: "Izin/Cuti", onClick: () => navigate('/izin-cuti') }, // DIUBAH
-      { icon: "🕒", label: "Lembur", onClick: () => navigate('/lembur') }, // BARU
+      { icon: "📅", label: "Jadwal", onClick: () => navigate('/jadwal') },
+      { icon: "✈️", label: "Izin/Cuti", onClick: () => navigate('/izin-cuti') },
+      { icon: "🕒", label: "Lembur", onClick: () => navigate('/lembur') },
     ];
   };
 
@@ -252,12 +255,12 @@ export default function Dashboard() {
             <SkeletonStat isDark={isDark} /><SkeletonStat isDark={isDark} /><SkeletonStat isDark={isDark} />
           </div>
         ) : isAdmin ? (
-          // STATISTIK ADMIN
+          // STATISTIK ADMIN (Termasuk Pending Approval)
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '10px' }}>
             <MiniStat label="Total Karyawan" value={adminStats.totalKaryawan} icon="👥" color="#3b82f6" bgCard={bgCard} />
             <MiniStat label="Hadir Hari Ini" value={adminStats.hadirHariIni} icon="✅" color="#10b981" bgCard={bgCard} />
+            <MiniStat label="Menunggu Approval" value={adminStats.pendingApproval} icon="⏳" color="#f59e0b" bgCard={bgCard} />
             <MiniStat label="Terlambat" value={adminStats.terlambat} icon="⏰" color="#ef4444" bgCard={bgCard} />
-            <MiniStat label="Device Terkunci" value={adminStats.locked} icon="🔒" color="#f59e0b" bgCard={bgCard} />
           </div>
         ) : (
           // STATISTIK KARYAWAN
