@@ -11,7 +11,7 @@ export default function AdminManajemenShift() {
       icon: '📅',
       color: '#eff6ff',
       iconColor: '#2563eb',
-      path: '/admin/jadwal' // Mengarah ke halaman yang sudah kita buat sebelumnya
+      path: '/admin/shift/master' // Mengarah ke halaman yang sudah kita buat sebelumnya
     },
     {
       title: 'Group / Tim Shift',
@@ -27,7 +27,7 @@ export default function AdminManajemenShift() {
       icon: '🗓️',
       color: '#fffbeb',
       iconColor: '#f59e0b',
-      path: '/admin/jadwal' // Sementara diarahkan ke sini, atau buat file baru
+      path: '/admin/shift/scheduling' // Sementara diarahkan ke sini, atau buat file baru
     },
     {
       title: 'Rotasi Shift',
