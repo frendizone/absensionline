@@ -6,19 +6,16 @@ import { useToast, ToastContainer } from '../components/Toast';
 export default function AdminJadwal() {
   const navigate = useNavigate();
   const { toasts, showToast } = useToast();
-  const [activeTab, setActiveTab] = useState('penugasan'); // 'penugasan' atau 'master'
+  const [activeTab, setActiveTab] = useState('penugasan'); 
   
-  // State untuk Data
   const [dataKaryawan, setDataKaryawan] = useState([]);
   const [masterShift, setMasterShift] = useState([]);
   const [loading, setLoading] = useState(true);
 
-  // State Form Penugasan
   const [formAssign, setFormAssign] = useState({
     uid: '', tanggal: new Date().toISOString().split('T')[0], shift_id: '', keterangan: 'Masuk'
   });
   
-  // State Form Master Shift
   const [formShift, setFormShift] = useState({ id: null, nama_shift: '', jam_masuk: '', jam_pulang: '' });
   const [isEditShift, setIsEditShift] = useState(false);
 
@@ -36,7 +33,34 @@ export default function AdminJadwal() {
     setLoading(false);
   };
 
-  // --- FUNGSI SIMPAN JADWAL KE KARYAWAN ---
+  // --- FITUR AUTO-DETECT HARI SABTU / MINGGU ---
+  const handleTanggalChange = (tgl) => {
+    // Cek hari dari tanggal yang dipilih (0 = Minggu, 6 = Sabtu)
+    const dateObj = new Date(tgl);
+    const day = dateObj.getDay(); 
+
+    let newKeterangan = 'Masuk';
+    let newShiftId = formAssign.shift_id;
+
+    if (day === 0) {
+      // Minggu = Libur
+      newKeterangan = 'Libur';
+      newShiftId = '';
+    } else if (day === 6) {
+      // Sabtu = Cari shift Sabtu di masterShift
+      newKeterangan = 'Masuk';
+      const shiftSabtu = masterShift.find(s => s.nama_shift.toLowerCase().includes('sabtu'));
+      if (shiftSabtu) newShiftId = shiftSabtu.id;
+    }
+
+    setFormAssign({
+      ...formAssign,
+      tanggal: tgl,
+      keterangan: newKeterangan,
+      shift_id: newShiftId
+    });
+  };
+
   const handleAssignSubmit = async (e) => {
     e.preventDefault();
     if (!formAssign.uid || !formAssign.tanggal) return showToast('Pilih karyawan dan tanggal!', 'warning');
@@ -52,58 +76,36 @@ export default function AdminJadwal() {
     else { showToast('Jadwal berhasil disimpan!', 'success'); }
   };
 
-  // --- FUNGSI SIMPAN MASTER SHIFT (TAMBAH / EDIT) ---
+  // ... (Fungsi Master Shift sama seperti sebelumnya)
   const handleShiftSubmit = async (e) => {
     e.preventDefault();
     if (!formShift.nama_shift || !formShift.jam_masuk || !formShift.jam_pulang) return showToast('Lengkapi data shift!', 'warning');
 
     if (isEditShift) {
-      // Proses Edit
       const { error } = await supabase.from('master_shift').update({
-        nama_shift: formShift.nama_shift,
-        jam_masuk: formShift.jam_masuk,
-        jam_pulang: formShift.jam_pulang
+        nama_shift: formShift.nama_shift, jam_masuk: formShift.jam_masuk, jam_pulang: formShift.jam_pulang
       }).eq('id', formShift.id);
-
       if (error) showToast('Gagal update shift: ' + error.message, 'error');
-      else {
-        showToast('Shift berhasil diperbarui!', 'success');
-        resetShiftForm();
-        fetchData();
-      }
+      else { showToast('Shift diperbarui!', 'success'); resetShiftForm(); fetchData(); }
     } else {
-      // Proses Tambah
       const { error } = await supabase.from('master_shift').insert({
-        nama_shift: formShift.nama_shift,
-        jam_masuk: formShift.jam_masuk,
-        jam_pulang: formShift.jam_pulang
+        nama_shift: formShift.nama_shift, jam_masuk: formShift.jam_masuk, jam_pulang: formShift.jam_pulang
       });
-
       if (error) showToast('Gagal menambah shift: ' + error.message, 'error');
-      else {
-        showToast('Shift berhasil ditambahkan!', 'success');
-        resetShiftForm();
-        fetchData();
-      }
+      else { showToast('Shift ditambahkan!', 'success'); resetShiftForm(); fetchData(); }
     }
   };
 
   const handleEditShiftClick = (shift) => {
-    setFormShift({
-      id: shift.id,
-      nama_shift: shift.nama_shift,
-      jam_masuk: shift.jam_masuk,
-      jam_pulang: shift.jam_pulang
-    });
+    setFormShift({ id: shift.id, nama_shift: shift.nama_shift, jam_masuk: shift.jam_masuk, jam_pulang: shift.jam_pulang });
     setIsEditShift(true);
   };
 
   const handleDeleteShift = async (id, nama) => {
-    if (!confirm(`Hapus shift "${nama}"? Jadwal karyawan yang menggunakan shift ini mungkin akan terpengaruh.`)) return;
-    
+    if (!confirm(`Hapus shift "${nama}"?`)) return;
     const { error } = await supabase.from('master_shift').delete().eq('id', id);
-    if (error) showToast('Gagal menghapus shift: ' + error.message, 'error');
-    else { showToast('Shift berhasil dihapus!', 'success'); fetchData(); }
+    if (error) showToast('Gagal menghapus: ' + error.message, 'error');
+    else { showToast('Shift dihapus!', 'success'); fetchData(); }
   };
 
   const resetShiftForm = () => {
@@ -134,9 +136,16 @@ export default function AdminJadwal() {
         {loading ? (
           <div style={{ textAlign: 'center', padding: '40px', color: '#64748b' }}>Memuat data...</div>
         ) : activeTab === 'penugasan' ? (
-          /* --- TAB PENUGASAN JADWAL --- */
           <div style={{ background: 'white', padding: '20px', borderRadius: '16px', boxShadow: '0 4px 12px rgba(0,0,0,0.05)' }}>
             <h3 style={{ fontSize: '14px', fontWeight: '700', marginBottom: '16px', color: '#1e293b' }}>Buat Jadwal Karyawan</h3>
+            
+            {/* INFO ATURAN SABTU/MINGGU */}
+            <div style={{ background: '#eff6ff', padding: '10px', borderRadius: '8px', marginBottom: '16px', border: '1px solid #bfdbfe' }}>
+              <p style={{ fontSize: '11px', color: '#1e40af', margin: 0, fontWeight: '600' }}>
+                💡 Info: Memilih hari Sabtu akan otomatis memakai Shift Sabtu, dan hari Minggu otomatis Libur.
+              </p>
+            </div>
+
             <form onSubmit={handleAssignSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
               
               <div>
@@ -149,7 +158,7 @@ export default function AdminJadwal() {
 
               <div>
                 <label style={{ fontSize: '12px', fontWeight: '600', color: '#475569' }}>Tanggal</label>
-                <input type="date" value={formAssign.tanggal} onChange={(e) => setFormAssign({...formAssign, tanggal: e.target.value})} style={{ width: '100%', padding: '10px', borderRadius: '8px', border: '1px solid #cbd5e1', marginTop: '4px' }} required />
+                <input type="date" value={formAssign.tanggal} onChange={(e) => handleTanggalChange(e.target.value)} style={{ width: '100%', padding: '10px', borderRadius: '8px', border: '1px solid #cbd5e1', marginTop: '4px' }} required />
               </div>
 
               <div>
@@ -174,8 +183,8 @@ export default function AdminJadwal() {
             </form>
           </div>
         ) : (
-          /* --- TAB MASTER SHIFT --- */
           <div>
+            {/* MASTER SHIFT SECTION (SAMA SEPERTI SEBELUMNYA) */}
             <div style={{ background: 'white', padding: '20px', borderRadius: '16px', boxShadow: '0 4px 12px rgba(0,0,0,0.05)', marginBottom: '20px' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
                 <h3 style={{ fontSize: '14px', fontWeight: '700', color: '#1e293b', margin: 0 }}>
@@ -189,7 +198,7 @@ export default function AdminJadwal() {
               <form onSubmit={handleShiftSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
                 <div>
                   <label style={{ fontSize: '12px', fontWeight: '600', color: '#475569' }}>Nama Shift</label>
-                  <input type="text" placeholder="Contoh: Shift Pagi" value={formShift.nama_shift} onChange={(e) => setFormShift({...formShift, nama_shift: e.target.value})} style={{ width: '100%', padding: '10px', borderRadius: '8px', border: '1px solid #cbd5e1', marginTop: '4px' }} required />
+                  <input type="text" placeholder="Contoh: Sabtu Setengah Hari" value={formShift.nama_shift} onChange={(e) => setFormShift({...formShift, nama_shift: e.target.value})} style={{ width: '100%', padding: '10px', borderRadius: '8px', border: '1px solid #cbd5e1', marginTop: '4px' }} required />
                 </div>
                 <div style={{ display: 'flex', gap: '10px' }}>
                   <div style={{ flex: 1 }}>
