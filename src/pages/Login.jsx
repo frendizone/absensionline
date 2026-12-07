@@ -47,22 +47,44 @@ export default function Login() {
       return showToast('Gagal memverifikasi data pengguna.', 'error');
     }
 
-    // 3. VALIDASI DEVICE ID (1 AKUN 1 DEVICE)
-    // BYPASS ATURAN HANYA JIKA ROLE ADALAH ADMIN
+    // 3. VALIDASI DEVICE ID (1 AKUN 1 DEVICE & 1 DEVICE 1 AKUN)
     const isAdmin = userProfile.role === 'admin';
 
     if (!isAdmin) {
       const currentDeviceId = getDeviceId();
 
+      // --- CEK ARAH 1: Apakah AKUN INI sudah terikat di DEVICE LAIN? ---
       if (userProfile.device_id) {
-        // Jika user sudah punya device_id, dan beda dengan device saat ini -> TOLAK
         if (userProfile.device_id !== currentDeviceId) {
           await supabase.auth.signOut();
           setLoading(false);
           return showToast('❌ Akun ini sudah terikat di perangkat lain. Hubungi Admin.', 'error', 5000);
         }
-      } else {
-        // Jika belum punya device_id (login pertama), ikat device ini
+      } 
+      // --- CEK ARAH 2: Apakah DEVICE INI sudah terikat ke AKUN LAIN? ---
+      else {
+        // Cari apakah ada user lain di database yang menggunakan device_id ini
+        const { data: existingDevice, error: deviceError } = await supabase
+          .from('users')
+          .select('nama, nip')
+          .eq('device_id', currentDeviceId)
+          .neq('id', authData.user.id) // Kecualikan user yang sedang login
+          .maybeSingle();
+
+        if (deviceError) {
+          await supabase.auth.signOut();
+          setLoading(false);
+          return showToast('Gagal memverifikasi perangkat.', 'error');
+        }
+
+        if (existingDevice) {
+          // Jika device ini ternyata milik user lain, tolak login
+          await supabase.auth.signOut();
+          setLoading(false);
+          return showToast(`❌ Perangkat ini sudah terdaftar untuk akun lain (${existingDevice.nama}). Gunakan perangkat Anda sendiri.`, 'error', 6000);
+        }
+
+        // Jika aman, ikat device ini ke akun user B
         const { error: updateError } = await supabase
           .from('users')
           .update({ device_id: currentDeviceId })
