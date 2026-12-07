@@ -50,7 +50,6 @@ export default function Dashboard() {
         setJamPulang(outRec?.waktu);
       }
 
-      // Hitung hadir bulan ini
       const startMonth = new Date(); startMonth.setDate(1); startMonth.setHours(0, 0, 0, 0);
       const { data: monthly } = await supabase.from('absensi')
         .select('waktu').eq('uid', session.user.id).eq('type', 'in')
@@ -88,6 +87,28 @@ export default function Dashboard() {
   const statusText = statusAbsen.in && statusAbsen.out ? 'Selesai' : statusAbsen.in ? 'Bekerja' : 'Belum Absen';
   const statusColor = statusAbsen.in && statusAbsen.out ? '#10b981' : statusAbsen.in ? '#f59e0b' : '#ef4444';
 
+  // ==========================================
+  // KONFIGURASI MENU BERDASARKAN ROLE (RBAC)
+  // ==========================================
+  const getMenusForRole = () => {
+    if (user.role === 'admin') {
+      return [
+        { icon: "⏱️", label: "Absensi", onClick: () => navigate('/attendance') },
+        { icon: "📋", label: "Rekap", onClick: () => navigate('/admin') }, // Arahkan ke Admin
+        { icon: "👥", label: "Karyawan", onClick: () => navigate('/admin') }, // Arahkan ke Admin
+        { icon: "⚙️", label: "Pengaturan", onClick: () => showToast('Fitur Pengaturan segera hadir!', 'info') },
+      ];
+    }
+
+    // Default untuk staff/hr
+    return [
+      { icon: "⏱️", label: "Absensi", onClick: () => navigate('/attendance') },
+      { icon: "📅", label: "Izin/Cuti", onClick: () => showToast('Fitur Izin/Cuti segera hadir!', 'info') },
+      { icon: "💵", label: "Slip Gaji", onClick: () => showToast('Fitur Slip Gaji segera hadir!', 'info') },
+      { icon: "📊", label: "Laporan", onClick: () => showToast('Fitur Laporan segera hadir!', 'info') },
+    ];
+  };
+
   return (
     <div style={{
       maxWidth: '480px', margin: '0 auto', minHeight: '100dvh',
@@ -116,16 +137,16 @@ export default function Dashboard() {
               {user.nama}
             </h1>
             <p style={{ fontSize: '12px', margin: '4px 0 0 0', opacity: 0.85 }}>
-              NIP {user.nip} • {user.bagian}
+              NIP {user.nip} • <span style={{ textTransform: 'capitalize' }}>{user.role}</span>
             </p>
           </div>
           <div style={{ display: 'flex', gap: '8px' }}>
-            {(user.role === 'admin' || user.role === 'hr') && (
+            {user.role === 'admin' && (
               <button onClick={() => navigate('/admin')} style={{
-                background: 'rgba(255,255,255,0.2)', border: 'none', color: 'white',
+                background: 'rgba(255,255,255,0.25)', border: 'none', color: 'white',
                 padding: '8px 12px', borderRadius: '10px', fontWeight: '700',
                 fontSize: '11px', cursor: 'pointer', backdropFilter: 'blur(10px)'
-              }}>Admin</button>
+              }}>Pusat Admin</button>
             )}
             <button onClick={() => setIsDark(!isDark)} style={{
               background: 'rgba(255,255,255,0.2)', border: 'none', color: 'white',
@@ -172,60 +193,71 @@ export default function Dashboard() {
         )}
       </div>
 
-      {/* QUICK ACTION ABSEN */}
-      <div style={{ padding: '0 20px', marginBottom: '20px' }}>
-        <button onClick={() => navigate('/attendance')} style={{
-          width: '100%', padding: '18px', borderRadius: '18px', border: 'none',
-          background: statusAbsen.in && statusAbsen.out
-            ? 'linear-gradient(135deg, #10b981, #059669)'
-            : statusAbsen.in
-              ? 'linear-gradient(135deg, #ef4444, #dc2626)'
-              : 'linear-gradient(135deg, #2563eb, #1e40af)',
-          color: 'white', fontSize: '15px', fontWeight: '700', cursor: 'pointer',
-          display: 'flex', justifyContent: 'space-between', alignItems: 'center',
-          boxShadow: '0 10px 25px rgba(37,99,235,0.3)'
-        }}>
-          <div style={{ textAlign: 'left' }}>
-            <div style={{ fontSize: '12px', opacity: 0.9, marginBottom: '2px', fontWeight: '500' }}>
-              {statusAbsen.in && statusAbsen.out ? 'Selesai untuk hari ini' : statusAbsen.in ? 'Waktunya Check-Out' : 'Belum Check-In'}
+      {/* QUICK ACTION ABSEN (Hanya untuk selain admin agar lebih rapi) */}
+      {user.role !== 'admin' && (
+        <div style={{ padding: '0 20px', marginBottom: '20px' }}>
+          <button onClick={() => navigate('/attendance')} style={{
+            width: '100%', padding: '18px', borderRadius: '18px', border: 'none',
+            background: statusAbsen.in && statusAbsen.out
+              ? 'linear-gradient(135deg, #10b981, #059669)'
+              : statusAbsen.in
+                ? 'linear-gradient(135deg, #ef4444, #dc2626)'
+                : 'linear-gradient(135deg, #2563eb, #1e40af)',
+            color: 'white', fontSize: '15px', fontWeight: '700', cursor: 'pointer',
+            display: 'flex', justifyContent: 'space-between', alignItems: 'center',
+            boxShadow: '0 10px 25px rgba(37,99,235,0.3)'
+          }}>
+            <div style={{ textAlign: 'left' }}>
+              <div style={{ fontSize: '12px', opacity: 0.9, marginBottom: '2px', fontWeight: '500' }}>
+                {statusAbsen.in && statusAbsen.out ? 'Selesai untuk hari ini' : statusAbsen.in ? 'Waktunya Check-Out' : 'Belum Check-In'}
+              </div>
+              <div style={{ fontSize: '16px' }}>
+                {statusAbsen.in && statusAbsen.out ? 'Lihat Riwayat' : statusAbsen.in ? 'Check-Out Sekarang' : 'Check-In Sekarang'}
+              </div>
             </div>
-            <div style={{ fontSize: '16px' }}>
-              {statusAbsen.in && statusAbsen.out ? 'Lihat Riwayat' : statusAbsen.in ? 'Check-Out Sekarang' : 'Check-In Sekarang'}
-            </div>
-          </div>
-          <span style={{ fontSize: '28px' }}>→</span>
-        </button>
-      </div>
+            <span style={{ fontSize: '28px' }}>→</span>
+          </button>
+        </div>
+      )}
 
-      {/* MENU GRID */}
+      {/* MENU GRID DINAMIS */}
       <div style={{ padding: '0 20px', marginBottom: '20px' }}>
-        <h3 style={{ fontSize: '14px', fontWeight: '700', color: textMain, margin: '0 0 12px 0' }}>Menu</h3>
+        <h3 style={{ fontSize: '14px', fontWeight: '700', color: textMain, margin: '0 0 12px 0' }}>
+          Menu {user.role === 'admin' ? 'Manajemen' : 'Karyawan'}
+        </h3>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '12px' }}>
-          <MenuCard icon="⏱️" label="Absensi" onClick={() => navigate('/attendance')} isDark={isDark} />
-          <MenuCard icon="📅" label="Cuti" onClick={() => showToast('Fitur Cuti segera hadir!', 'info')} isDark={isDark} />
-          <MenuCard icon="💵" label="Gaji" onClick={() => showToast('Fitur Gaji segera hadir!', 'info')} isDark={isDark} />
-          <MenuCard icon="📊" label="Laporan" onClick={() => showToast('Fitur Laporan segera hadir!', 'info')} isDark={isDark} />
+          {getMenusForRole().map((menu, idx) => (
+            <MenuCard 
+              key={idx} 
+              icon={menu.icon} 
+              label={menu.label} 
+              onClick={menu.onClick} 
+              isDark={isDark} 
+            />
+          ))}
         </div>
       </div>
 
-      {/* RIWAYAT HARI INI */}
-      <div style={{ padding: '0 20px', marginBottom: '20px' }}>
-        <h3 style={{ fontSize: '14px', fontWeight: '700', color: textMain, margin: '0 0 12px 0' }}>Aktivitas Hari Ini</h3>
-        {loading ? (
-          <SkeletonCard isDark={isDark} />
-        ) : (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-            <TimelineItem
-              label="Check-In" time={jamMasuk ? new Date(jamMasuk).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) : 'Belum'}
-              done={!!jamMasuk} color="#10b981" isDark={isDark}
-            />
-            <TimelineItem
-              label="Check-Out" time={jamPulang ? new Date(jamPulang).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) : 'Belum'}
-              done={!!jamPulang} color="#ef4444" isDark={isDark}
-            />
-          </div>
-        )}
-      </div>
+      {/* RIWAYAT HARI INI (Hanya untuk selain admin) */}
+      {user.role !== 'admin' && (
+        <div style={{ padding: '0 20px', marginBottom: '20px' }}>
+          <h3 style={{ fontSize: '14px', fontWeight: '700', color: textMain, margin: '0 0 12px 0' }}>Aktivitas Hari Ini</h3>
+          {loading ? (
+            <SkeletonCard isDark={isDark} />
+          ) : (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+              <TimelineItem
+                label="Check-In" time={jamMasuk ? new Date(jamMasuk).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) : 'Belum'}
+                done={!!jamMasuk} color="#10b981" isDark={isDark}
+              />
+              <TimelineItem
+                label="Check-Out" time={jamPulang ? new Date(jamPulang).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) : 'Belum'}
+                done={!!jamPulang} color="#ef4444" isDark={isDark}
+              />
+            </div>
+          )}
+        </div>
+      )}
 
       {/* LOGOUT */}
       <div style={{ padding: '0 20px', marginBottom: '20px' }}>
@@ -276,7 +308,7 @@ function MenuCard({ icon, label, onClick, isDark }) {
       }}>
         <span style={{ fontSize: '22px' }}>{icon}</span>
       </div>
-      <span style={{ fontSize: '11px', fontWeight: '600', color: isDark ? '#cbd5e1' : '#475569' }}>{label}</span>
+      <span style={{ fontSize: '11px', fontWeight: '600', color: isDark ? '#cbd5e1' : '#475569', textAlign: 'center' }}>{label}</span>
     </button>
   );
 }
