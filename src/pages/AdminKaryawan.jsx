@@ -46,7 +46,7 @@ export default function AdminKaryawan() {
         borderBottomLeftRadius: '24px', borderBottomRightRadius: '24px',
         display: 'flex', alignItems: 'center', gap: '12px'
       }}>
-        <button onClick={() => navigate('/admin')} style={{
+        <button onClick={() => navigate('/dashboard')} style={{
           background: 'rgba(255,255,255,0.2)', border: 'none', color: 'white',
           width: '36px', height: '36px', borderRadius: '10px', cursor: 'pointer',
           display: 'flex', justifyContent: 'center', alignItems: 'center', fontSize: '16px'
