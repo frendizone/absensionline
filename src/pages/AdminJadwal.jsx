@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '../lib/supabaseClient';
 import { useToast, ToastContainer } from '../components/Toast';
@@ -12,10 +12,18 @@ export default function AdminJadwal() {
   const [masterShift, setMasterShift] = useState([]);
   const [loading, setLoading] = useState(true);
 
+  // State untuk Form Penugasan
   const [formAssign, setFormAssign] = useState({
-    uid: '', tanggal: new Date().toISOString().split('T')[0], shift_id: '', keterangan: 'Masuk'
+    tanggal: new Date().toISOString().split('T')[0], 
+    shift_id: '', 
+    keterangan: 'Masuk'
   });
   
+  // State untuk Pemilihan Karyawan (Fleksibel)
+  const [selectedKaryawanIds, setSelectedKaryawanIds] = useState([]);
+  const [filterDivisi, setFilterDivisi] = useState('Semua');
+
+  // State Master Shift
   const [formShift, setFormShift] = useState({ id: null, nama_shift: '', jam_masuk: '', jam_pulang: '' });
   const [isEditShift, setIsEditShift] = useState(false);
 
@@ -25,7 +33,7 @@ export default function AdminJadwal() {
 
   const fetchData = async () => {
     setLoading(true);
-    const { data: users } = await supabase.from('users').select('id, nama, nip').order('nama');
+    const { data: users } = await supabase.from('users').select('id, nama, nip, bagian').order('nama');
     const { data: shifts } = await supabase.from('master_shift').select('*').order('jam_masuk');
     
     if (users) setDataKaryawan(users);
@@ -33,50 +41,85 @@ export default function AdminJadwal() {
     setLoading(false);
   };
 
-  // --- FITUR AUTO-DETECT HARI SABTU / MINGGU ---
-  const handleTanggalChange = (tgl) => {
-    // Cek hari dari tanggal yang dipilih (0 = Minggu, 6 = Sabtu)
-    const dateObj = new Date(tgl);
-    const day = dateObj.getDay(); 
+  // Daftar Divisi Unik untuk Filter
+  const daftarDivisi = useMemo(() => {
+    const divisi = dataKaryawan.map(u => u.bagian || 'Umum');
+    return ['Semua', ...new Set(divisi)];
+  }, [dataKaryawan]);
 
+  // Karyawan yang ditampilkan berdasarkan filter divisi
+  const filteredKaryawan = useMemo(() => {
+    if (filterDivisi === 'Semua') return dataKaryawan;
+    return dataKaryawan.filter(u => (u.bagian || 'Umum') === filterDivisi);
+  }, [dataKaryawan, filterDivisi]);
+
+  // --- LOGIKA PEMILIHAN KARYAWAN ---
+  const handleSelectAll = () => {
+    const allFilteredIds = filteredKaryawan.map(u => u.id);
+    // Jika semua yang difilter sudah terpilih, maka hilangkan centangnya (Uncheck All)
+    const isAllSelected = allFilteredIds.every(id => selectedKaryawanIds.includes(id));
+    
+    if (isAllSelected) {
+      setSelectedKaryawanIds(prev => prev.filter(id => !allFilteredIds.includes(id)));
+    } else {
+      // Jika belum, tambahkan semua yang difilter ke dalam list terpilih
+      setSelectedKaryawanIds(prev => [...new Set([...prev, ...allFilteredIds])]);
+    }
+  };
+
+  const handleToggleKaryawan = (id) => {
+    setSelectedKaryawanIds(prev => 
+      prev.includes(id) ? prev.filter(item => item !== id) : [...prev, id]
+    );
+  };
+
+  // --- AUTO DETECT SABTU / MINGGU ---
+  const handleTanggalChange = (tgl) => {
+    const day = new Date(tgl).getDay(); 
     let newKeterangan = 'Masuk';
     let newShiftId = formAssign.shift_id;
 
     if (day === 0) {
-      // Minggu = Libur
       newKeterangan = 'Libur';
       newShiftId = '';
     } else if (day === 6) {
-      // Sabtu = Cari shift Sabtu di masterShift
       newKeterangan = 'Masuk';
       const shiftSabtu = masterShift.find(s => s.nama_shift.toLowerCase().includes('sabtu'));
       if (shiftSabtu) newShiftId = shiftSabtu.id;
     }
 
-    setFormAssign({
-      ...formAssign,
-      tanggal: tgl,
-      keterangan: newKeterangan,
-      shift_id: newShiftId
-    });
+    setFormAssign(prev => ({ ...prev, tanggal: tgl, keterangan: newKeterangan, shift_id: newShiftId }));
   };
 
+  // --- SIMPAN JADWAL MASSAL ---
   const handleAssignSubmit = async (e) => {
     e.preventDefault();
-    if (!formAssign.uid || !formAssign.tanggal) return showToast('Pilih karyawan dan tanggal!', 'warning');
+    if (selectedKaryawanIds.length === 0) return showToast('Pilih minimal satu karyawan!', 'warning');
+    if (formAssign.keterangan === 'Masuk' && !formAssign.shift_id) return showToast('Pilih shift kerja!', 'warning');
     
-    const { error } = await supabase.from('jadwal').upsert({
-      uid: formAssign.uid,
+    setLoading(true);
+
+    // Siapkan data untuk dimasukkan secara massal (Bulk Insert/Upsert)
+    const payload = selectedKaryawanIds.map(uid => ({
+      uid: uid,
       tanggal: formAssign.tanggal,
       shift_id: formAssign.keterangan === 'Libur' ? null : formAssign.shift_id,
       keterangan: formAssign.keterangan
-    }, { onConflict: 'uid, tanggal' });
+    }));
 
-    if (error) showToast('Gagal menyimpan jadwal: ' + error.message, 'error');
-    else { showToast('Jadwal berhasil disimpan!', 'success'); }
+    const { error } = await supabase.from('jadwal').upsert(payload, { onConflict: 'uid, tanggal' });
+
+    setLoading(false);
+    if (error) {
+      showToast('Gagal menyimpan jadwal: ' + error.message, 'error');
+    } else {
+      showToast(`Jadwal berhasil disimpan untuk ${selectedKaryawanIds.length} karyawan!`, 'success');
+      setSelectedKaryawanIds([]); // Reset pilihan
+    }
   };
 
-  // ... (Fungsi Master Shift sama seperti sebelumnya)
+  // ... (Fungsi Master Shift sama seperti sebelumnya: handleShiftSubmit, handleEditShiftClick, handleDeleteShift, resetShiftForm)
+
   const handleShiftSubmit = async (e) => {
     e.preventDefault();
     if (!formShift.nama_shift || !formShift.jam_masuk || !formShift.jam_pulang) return showToast('Lengkapi data shift!', 'warning');
@@ -85,13 +128,13 @@ export default function AdminJadwal() {
       const { error } = await supabase.from('master_shift').update({
         nama_shift: formShift.nama_shift, jam_masuk: formShift.jam_masuk, jam_pulang: formShift.jam_pulang
       }).eq('id', formShift.id);
-      if (error) showToast('Gagal update shift: ' + error.message, 'error');
+      if (error) showToast('Gagal update: ' + error.message, 'error');
       else { showToast('Shift diperbarui!', 'success'); resetShiftForm(); fetchData(); }
     } else {
       const { error } = await supabase.from('master_shift').insert({
         nama_shift: formShift.nama_shift, jam_masuk: formShift.jam_masuk, jam_pulang: formShift.jam_pulang
       });
-      if (error) showToast('Gagal menambah shift: ' + error.message, 'error');
+      if (error) showToast('Gagal menambah: ' + error.message, 'error');
       else { showToast('Shift ditambahkan!', 'success'); resetShiftForm(); fetchData(); }
     }
   };
@@ -133,68 +176,106 @@ export default function AdminJadwal() {
       </div>
 
       <div style={{ padding: '10px 20px 40px 20px' }}>
-        {loading ? (
+        {loading && !dataKaryawan.length ? (
           <div style={{ textAlign: 'center', padding: '40px', color: '#64748b' }}>Memuat data...</div>
         ) : activeTab === 'penugasan' ? (
+          /* --- TAB PENUGASAN JADWAL --- */
           <div style={{ background: 'white', padding: '20px', borderRadius: '16px', boxShadow: '0 4px 12px rgba(0,0,0,0.05)' }}>
             <h3 style={{ fontSize: '14px', fontWeight: '700', marginBottom: '16px', color: '#1e293b' }}>Buat Jadwal Karyawan</h3>
-            
-            {/* INFO ATURAN SABTU/MINGGU */}
-            <div style={{ background: '#eff6ff', padding: '10px', borderRadius: '8px', marginBottom: '16px', border: '1px solid #bfdbfe' }}>
-              <p style={{ fontSize: '11px', color: '#1e40af', margin: 0, fontWeight: '600' }}>
-                💡 Info: Memilih hari Sabtu akan otomatis memakai Shift Sabtu, dan hari Minggu otomatis Libur.
-              </p>
-            </div>
 
             <form onSubmit={handleAssignSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
               
-              <div>
-                <label style={{ fontSize: '12px', fontWeight: '600', color: '#475569' }}>Pilih Karyawan</label>
-                <select value={formAssign.uid} onChange={(e) => setFormAssign({...formAssign, uid: e.target.value})} style={{ width: '100%', padding: '10px', borderRadius: '8px', border: '1px solid #cbd5e1', marginTop: '4px' }} required>
-                  <option value="" disabled>Pilih Karyawan...</option>
-                  {dataKaryawan.map(u => <option key={u.id} value={u.id}>{u.nama} ({u.nip})</option>)}
-                </select>
-              </div>
-
+              {/* 1. TANGGAL */}
               <div>
                 <label style={{ fontSize: '12px', fontWeight: '600', color: '#475569' }}>Tanggal</label>
                 <input type="date" value={formAssign.tanggal} onChange={(e) => handleTanggalChange(e.target.value)} style={{ width: '100%', padding: '10px', borderRadius: '8px', border: '1px solid #cbd5e1', marginTop: '4px' }} required />
               </div>
 
-              <div>
-                <label style={{ fontSize: '12px', fontWeight: '600', color: '#475569' }}>Status Kehadiran</label>
-                <select value={formAssign.keterangan} onChange={(e) => setFormAssign({...formAssign, keterangan: e.target.value})} style={{ width: '100%', padding: '10px', borderRadius: '8px', border: '1px solid #cbd5e1', marginTop: '4px' }}>
-                  <option value="Masuk">Masuk Kerja</option>
-                  <option value="Libur">Libur / OFF</option>
-                </select>
-              </div>
-
-              {formAssign.keterangan === 'Masuk' && (
-                <div>
-                  <label style={{ fontSize: '12px', fontWeight: '600', color: '#475569' }}>Pilih Shift</label>
-                  <select value={formAssign.shift_id} onChange={(e) => setFormAssign({...formAssign, shift_id: e.target.value})} style={{ width: '100%', padding: '10px', borderRadius: '8px', border: '1px solid #cbd5e1', marginTop: '4px' }} required>
-                    <option value="" disabled>Pilih Shift...</option>
-                    {masterShift.map(s => <option key={s.id} value={s.id}>{s.nama_shift} ({s.jam_masuk} - {s.jam_pulang})</option>)}
+              {/* 2. STATUS KEHADIRAN & SHIFT */}
+              <div style={{ display: 'flex', gap: '10px' }}>
+                <div style={{ flex: 1 }}>
+                  <label style={{ fontSize: '12px', fontWeight: '600', color: '#475569' }}>Status</label>
+                  <select value={formAssign.keterangan} onChange={(e) => setFormAssign({...formAssign, keterangan: e.target.value})} style={{ width: '100%', padding: '10px', borderRadius: '8px', border: '1px solid #cbd5e1', marginTop: '4px' }}>
+                    <option value="Masuk">Masuk</option>
+                    <option value="Libur">Libur</option>
                   </select>
                 </div>
-              )}
+                {formAssign.keterangan === 'Masuk' && (
+                  <div style={{ flex: 1 }}>
+                    <label style={{ fontSize: '12px', fontWeight: '600', color: '#475569' }}>Shift</label>
+                    <select value={formAssign.shift_id} onChange={(e) => setFormAssign({...formAssign, shift_id: e.target.value})} style={{ width: '100%', padding: '10px', borderRadius: '8px', border: '1px solid #cbd5e1', marginTop: '4px' }} required>
+                      <option value="" disabled>Pilih...</option>
+                      {masterShift.map(s => <option key={s.id} value={s.id}>{s.nama_shift} ({s.jam_masuk.substring(0,5)} - {s.jam_pulang.substring(0,5)})</option>)}
+                    </select>
+                  </div>
+                )}
+              </div>
 
-              <button type="submit" style={{ background: '#2563eb', color: 'white', padding: '12px', borderRadius: '10px', border: 'none', fontWeight: 'bold', cursor: 'pointer', marginTop: '10px' }}>Simpan Jadwal</button>
+              {/* 3. SELEKSI KARYAWAN (FLEKSIBEL) */}
+              <div style={{ border: '1px solid #cbd5e1', borderRadius: '10px', padding: '12px', background: '#f8fafc' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
+                  <label style={{ fontSize: '12px', fontWeight: '700', color: '#1e293b' }}>
+                    Pilih Karyawan <span style={{ color: '#2563eb' }}>({selectedKaryawanIds.length} terpilih)</span>
+                  </label>
+                  {/* Filter Divisi */}
+                  <select 
+                    value={filterDivisi} 
+                    onChange={(e) => setFilterDivisi(e.target.value)}
+                    style={{ padding: '6px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '11px', outline: 'none' }}
+                  >
+                    {daftarDivisi.map(d => <option key={d} value={d}>Bagian: {d}</option>)}
+                  </select>
+                </div>
+
+                {/* Tombol Pilih Semua */}
+                <div style={{ borderBottom: '1px solid #e2e8f0', paddingBottom: '8px', marginBottom: '8px' }}>
+                  <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', fontSize: '12px', fontWeight: '600', color: '#2563eb' }}>
+                    <input 
+                      type="checkbox" 
+                      onChange={handleSelectAll} 
+                      checked={filteredKaryawan.length > 0 && filteredKaryawan.every(u => selectedKaryawanIds.includes(u.id))}
+                      style={{ width: '16px', height: '16px', cursor: 'pointer' }}
+                    />
+                    Pilih Semua (Bagian {filterDivisi})
+                  </label>
+                </div>
+
+                {/* List Karyawan dengan Scroll */}
+                <div style={{ maxHeight: '180px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                  {filteredKaryawan.map(u => (
+                    <label key={u.id} style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '6px 0', cursor: 'pointer', fontSize: '12px', borderBottom: '1px dashed #f1f5f9' }}>
+                      <input 
+                        type="checkbox" 
+                        checked={selectedKaryawanIds.includes(u.id)}
+                        onChange={() => handleToggleKaryawan(u.id)}
+                        style={{ width: '16px', height: '16px', cursor: 'pointer' }}
+                      />
+                      <div>
+                        <div style={{ fontWeight: '600', color: '#334155' }}>{u.nama}</div>
+                        <div style={{ fontSize: '10px', color: '#94a3b8' }}>{u.nip} · {u.bagian}</div>
+                      </div>
+                    </label>
+                  ))}
+                </div>
+              </div>
+
+              <button type="submit" disabled={loading} style={{ background: '#2563eb', color: 'white', padding: '14px', borderRadius: '10px', border: 'none', fontWeight: 'bold', cursor: loading ? 'not-allowed' : 'pointer', marginTop: '10px' }}>
+                {loading ? 'Menyimpan...' : `Simpan Jadwal ke ${selectedKaryawanIds.length} Karyawan`}
+              </button>
             </form>
           </div>
         ) : (
+          /* --- TAB MASTER SHIFT (Kode Sebelumnya) --- */
           <div>
-            {/* MASTER SHIFT SECTION (SAMA SEPERTI SEBELUMNYA) */}
             <div style={{ background: 'white', padding: '20px', borderRadius: '16px', boxShadow: '0 4px 12px rgba(0,0,0,0.05)', marginBottom: '20px' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
                 <h3 style={{ fontSize: '14px', fontWeight: '700', color: '#1e293b', margin: 0 }}>
                   {isEditShift ? 'Edit Shift' : 'Tambah Shift Baru'}
                 </h3>
                 {isEditShift && (
-                  <button onClick={resetShiftForm} style={{ background: 'none', border: 'none', color: '#ef4444', fontSize: '11px', fontWeight: 'bold', cursor: 'pointer' }}>Batal Edit</button>
+                  <button onClick={resetShiftForm} style={{ background: 'none', border: 'none', color: '#ef4444', fontSize: '11px', fontWeight: 'bold', cursor: 'pointer' }}>Batal</button>
                 )}
               </div>
-              
               <form onSubmit={handleShiftSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
                 <div>
                   <label style={{ fontSize: '12px', fontWeight: '600', color: '#475569' }}>Nama Shift</label>
