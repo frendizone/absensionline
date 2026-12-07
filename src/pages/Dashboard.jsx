@@ -94,8 +94,8 @@ export default function Dashboard() {
     if (user.role === 'admin') {
       return [
         { icon: "⏱️", label: "Absensi", onClick: () => navigate('/attendance') },
-        { icon: "📋", label: "Rekap", onClick: () => navigate('/admin') }, // Arahkan ke Admin
-        { icon: "👥", label: "Karyawan", onClick: () => navigate('/admin') }, // Arahkan ke Admin
+        { icon: "📋", label: "Rekap", onClick: () => navigate('/admin/rekap') }, // Langsung ke Rekap
+        { icon: "👥", label: "Karyawan", onClick: () => navigate('/admin/karyawan') }, // Langsung ke Karyawan
         { icon: "⚙️", label: "Pengaturan", onClick: () => showToast('Fitur Pengaturan segera hadir!', 'info') },
       ];
     }
