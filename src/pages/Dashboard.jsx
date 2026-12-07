@@ -11,11 +11,16 @@ export default function Dashboard() {
   const [user, setUser] = useState({ nama: 'Karyawan', nip: '-', role: 'staff', bagian: 'Umum' });
   const [waktu, setWaktu] = useState(new Date());
   const [isDark, setIsDark] = useState(localStorage.getItem('theme') === 'dark');
+  const [loading, setLoading] = useState(true);
+
+  // State Absensi Karyawan
   const [statusAbsen, setStatusAbsen] = useState({ in: false, out: false });
   const [jamMasuk, setJamMasuk] = useState(null);
   const [jamPulang, setJamPulang] = useState(null);
-  const [loading, setLoading] = useState(true);
   const [totalHadir, setTotalHadir] = useState(0);
+
+  // State Statistik Admin
+  const [adminStats, setAdminStats] = useState({ totalKaryawan: 0, hadirHariIni: 0, terlambat: 0, locked: 0 });
 
   useEffect(() => {
     const timer = setInterval(() => setWaktu(new Date()), 1000);
@@ -32,30 +37,66 @@ export default function Dashboard() {
       const { data: { session } } = await supabase.auth.getSession();
       if (!session) return navigate('/');
 
+      // 1. Ambil Profil User
       const { data: profile } = await supabase.from('users')
         .select('nama, nip, role, bagian').eq('id', session.user.id).single();
-      if (profile) setUser(profile);
+      
+      if (!profile) return;
+      setUser(profile);
 
-      const today = new Date(); today.setHours(0, 0, 0, 0);
-      const { data: absen } = await supabase.from('absensi')
-        .select('type, waktu').eq('uid', session.user.id)
-        .gte('waktu', today.toISOString())
-        .order('waktu', { ascending: true });
+      // 2. Jika Karyawan / HR (Non-Admin), ambil data absensi pribadi
+      if (profile.role !== 'admin') {
+        const today = new Date(); today.setHours(0, 0, 0, 0);
+        const { data: absen } = await supabase.from('absensi')
+          .select('type, waktu').eq('uid', session.user.id)
+          .gte('waktu', today.toISOString())
+          .order('waktu', { ascending: true });
 
-      if (absen) {
-        const inRec = absen.find(a => a.type === 'in');
-        const outRec = absen.find(a => a.type === 'out');
-        setStatusAbsen({ in: !!inRec, out: !!outRec });
-        setJamMasuk(inRec?.waktu);
-        setJamPulang(outRec?.waktu);
+        if (absen) {
+          const inRec = absen.find(a => a.type === 'in');
+          const outRec = absen.find(a => a.type === 'out');
+          setStatusAbsen({ in: !!inRec, out: !!outRec });
+          setJamMasuk(inRec?.waktu);
+          setJamPulang(outRec?.waktu);
+        }
+
+        const startMonth = new Date(); startMonth.setDate(1); startMonth.setHours(0, 0, 0, 0);
+        const { data: monthly } = await supabase.from('absensi')
+          .select('waktu').eq('uid', session.user.id).eq('type', 'in')
+          .gte('waktu', startMonth.toISOString());
+        const uniqDays = new Set((monthly || []).map(m => new Date(m.waktu).toDateString()));
+        setTotalHadir(uniqDays.size);
+      } 
+      // 3. Jika Admin, ambil data statistik keseluruhan
+      else {
+        const todayStr = new Date().toISOString().split('T')[0];
+        
+        // Total Karyawan
+        const { count: countKaryawan } = await supabase.from('users').select('*', { count: 'exact', head: true });
+        
+        // Data Absensi Hari Ini
+        const { data: absensiHariIni } = await supabase.from('absensi')
+          .select('*, users(nip)')
+          .gte('waktu', `${todayStr}T00:00:00.000Z`);
+        
+        // Data Terkunci
+        const { count: countLocked } = await supabase.from('users').select('*', { count: 'exact', head: true }).not('device_id', 'is', null);
+
+        const hadirSet = new Set();
+        let terlambat = 0;
+        
+        (absensiHariIni || []).forEach(h => {
+          if (h.type === 'in') hadirSet.add(h.users?.nip);
+          if (h.status_masuk === 'Terlambat') terlambat++;
+        });
+
+        setAdminStats({
+          totalKaryawan: countKaryawan || 0,
+          hadirHariIni: hadirSet.size,
+          terlambat: terlambat,
+          locked: countLocked || 0
+        });
       }
-
-      const startMonth = new Date(); startMonth.setDate(1); startMonth.setHours(0, 0, 0, 0);
-      const { data: monthly } = await supabase.from('absensi')
-        .select('waktu').eq('uid', session.user.id).eq('type', 'in')
-        .gte('waktu', startMonth.toISOString());
-      const uniqDays = new Set((monthly || []).map(m => new Date(m.waktu).toDateString()));
-      setTotalHadir(uniqDays.size);
 
       setLoading(false);
     };
@@ -68,6 +109,7 @@ export default function Dashboard() {
     navigate('/');
   };
 
+  // --- LOGIKA WAKTU & SAPAAN ---
   const jam = waktu.getHours();
   let sapaan = "Malam";
   if (jam >= 4 && jam < 11) sapaan = "Pagi";
@@ -76,6 +118,17 @@ export default function Dashboard() {
 
   const tanggalStr = waktu.toLocaleDateString("id-ID", { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
   const jamStr = waktu.toLocaleTimeString("id-ID", { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+
+  // --- TEMA WARNA ---
+  const isAdmin = user.role === 'admin';
+  const isManager = user.role === 'manager' || user.role === 'hr';
+  
+  // Warna Header Berbeda untuk Admin/Manager vs Staff
+  const headerGradient = isAdmin 
+    ? 'linear-gradient(135deg, #0f2b5b 0%, #1e4a9e 100%)' 
+    : isManager 
+      ? 'linear-gradient(135deg, #065f46 0%, #10b981 100%)'
+      : 'linear-gradient(135deg, #1e3a8a 0%, #3b82f6 100%)';
 
   const bgApp = isDark ? '#0f172a' : '#f8fafc';
   const bgCard = isDark ? '#1e293b' : '#ffffff';
@@ -88,19 +141,28 @@ export default function Dashboard() {
   const statusColor = statusAbsen.in && statusAbsen.out ? '#10b981' : statusAbsen.in ? '#f59e0b' : '#ef4444';
 
   // ==========================================
-  // KONFIGURASI MENU BERDASARKAN ROLE (RBAC)
+  // KONFIGURASI MENU BERDASARKAN ROLE
   // ==========================================
   const getMenusForRole = () => {
-    if (user.role === 'admin') {
+    if (isAdmin) {
+      return [
+        { icon: "📋", label: "Rekap Absensi", onClick: () => navigate('/admin/rekap') },
+        { icon: "👥", label: "Data Karyawan", onClick: () => navigate('/admin/karyawan') },
+        { icon: "⚙️", label: "Pengaturan", onClick: () => showToast('Fitur Pengaturan segera hadir!', 'info') },
+        { icon: "📊", label: "Laporan", onClick: () => showToast('Fitur Laporan segera hadir!', 'info') },
+      ];
+    }
+    
+    if (isManager) {
       return [
         { icon: "⏱️", label: "Absensi", onClick: () => navigate('/attendance') },
-        { icon: "📋", label: "Rekap", onClick: () => navigate('/admin/rekap') }, // Langsung ke Rekap
-        { icon: "👥", label: "Karyawan", onClick: () => navigate('/admin/karyawan') }, // Langsung ke Karyawan
-        { icon: "⚙️", label: "Pengaturan", onClick: () => showToast('Fitur Pengaturan segera hadir!', 'info') },
+        { icon: "📋", label: "Rekap Tim", onClick: () => navigate('/admin/rekap') }, // Asumsi manager bisa lihat rekap
+        { icon: "📅", label: "Izin/Cuti", onClick: () => showToast('Fitur Izin/Cuti segera hadir!', 'info') },
+        { icon: "💵", label: "Slip Gaji", onClick: () => showToast('Fitur Slip Gaji segera hadir!', 'info') },
       ];
     }
 
-    // Default untuk staff/hr
+    // Default Staff
     return [
       { icon: "⏱️", label: "Absensi", onClick: () => navigate('/attendance') },
       { icon: "📅", label: "Izin/Cuti", onClick: () => showToast('Fitur Izin/Cuti segera hadir!', 'info') },
@@ -118,9 +180,9 @@ export default function Dashboard() {
     }}>
       <ToastContainer toasts={toasts} />
 
-      {/* HEADER */}
+      {/* HEADER DINAMIS */}
       <div style={{
-        background: 'linear-gradient(135deg, #1e3a8a 0%, #3b82f6 100%)',
+        background: headerGradient,
         padding: '24px 20px 50px 20px',
         borderBottomLeftRadius: '28px', borderBottomRightRadius: '28px',
         color: 'white', position: 'relative', overflow: 'hidden'
@@ -137,17 +199,10 @@ export default function Dashboard() {
               {user.nama}
             </h1>
             <p style={{ fontSize: '12px', margin: '4px 0 0 0', opacity: 0.85 }}>
-              NIP {user.nip} • <span style={{ textTransform: 'capitalize' }}>{user.role}</span>
+              NIP {user.nip} • <span style={{ textTransform: 'capitalize', fontWeight: 'bold' }}>{user.role}</span>
             </p>
           </div>
           <div style={{ display: 'flex', gap: '8px' }}>
-            {user.role === 'admin' && (
-              <button onClick={() => navigate('/admin')} style={{
-                background: 'rgba(255,255,255,0.25)', border: 'none', color: 'white',
-                padding: '8px 12px', borderRadius: '10px', fontWeight: '700',
-                fontSize: '11px', cursor: 'pointer', backdropFilter: 'blur(10px)'
-              }}>Pusat Admin</button>
-            )}
             <button onClick={() => setIsDark(!isDark)} style={{
               background: 'rgba(255,255,255,0.2)', border: 'none', color: 'white',
               width: '36px', height: '36px', borderRadius: '10px', cursor: 'pointer',
@@ -170,21 +225,41 @@ export default function Dashboard() {
               {jamStr}
             </p>
           </div>
-          <div style={{
-            padding: '8px 14px', borderRadius: '20px',
-            background: `${statusColor}15`, color: statusColor,
-            fontSize: '12px', fontWeight: '700'
-          }}>{statusText}</div>
+          {!isAdmin && (
+            <div style={{
+              padding: '8px 14px', borderRadius: '20px',
+              background: `${statusColor}15`, color: statusColor,
+              fontSize: '12px', fontWeight: '700'
+            }}>{statusText}</div>
+          )}
+          {isAdmin && (
+            <div style={{
+              padding: '8px 14px', borderRadius: '20px',
+              background: '#eff6ff', color: '#2563eb',
+              fontSize: '12px', fontWeight: '700'
+            }}>Mode Admin</div>
+          )}
         </div>
       </div>
 
-      {/* STATISTIK */}
+      {/* ========================================== */}
+      {/* STATISTIK DINAMIS                          */}
+      {/* ========================================== */}
       <div style={{ padding: '0 20px', marginBottom: '20px' }}>
         {loading ? (
           <div style={{ display: 'flex', gap: '10px' }}>
             <SkeletonStat isDark={isDark} /><SkeletonStat isDark={isDark} /><SkeletonStat isDark={isDark} />
           </div>
+        ) : isAdmin ? (
+          // STATISTIK ADMIN
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '10px' }}>
+            <MiniStat label="Total Karyawan" value={adminStats.totalKaryawan} icon="👥" color="#3b82f6" bgCard={bgCard} />
+            <MiniStat label="Hadir Hari Ini" value={adminStats.hadirHariIni} icon="✅" color="#10b981" bgCard={bgCard} />
+            <MiniStat label="Terlambat" value={adminStats.terlambat} icon="⏰" color="#ef4444" bgCard={bgCard} />
+            <MiniStat label="Device Terkunci" value={adminStats.locked} icon="🔒" color="#f59e0b" bgCard={bgCard} />
+          </div>
         ) : (
+          // STATISTIK KARYAWAN
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '10px' }}>
             <StatCard label="Hadir Bulan Ini" value={totalHadir} unit="hari" color="#3b82f6" isDark={isDark} />
             <StatCard label="Jam Masuk" value={jamMasuk ? new Date(jamMasuk).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) : '-'} unit="" color="#10b981" isDark={isDark} />
@@ -193,8 +268,8 @@ export default function Dashboard() {
         )}
       </div>
 
-      {/* QUICK ACTION ABSEN (Hanya untuk selain admin agar lebih rapi) */}
-      {user.role !== 'admin' && (
+      {/* QUICK ACTION ABSEN (Hanya untuk selain admin) */}
+      {!isAdmin && (
         <div style={{ padding: '0 20px', marginBottom: '20px' }}>
           <button onClick={() => navigate('/attendance')} style={{
             width: '100%', padding: '18px', borderRadius: '18px', border: 'none',
@@ -223,37 +298,25 @@ export default function Dashboard() {
       {/* MENU GRID DINAMIS */}
       <div style={{ padding: '0 20px', marginBottom: '20px' }}>
         <h3 style={{ fontSize: '14px', fontWeight: '700', color: textMain, margin: '0 0 12px 0' }}>
-          Menu {user.role === 'admin' ? 'Manajemen' : 'Karyawan'}
+          Menu {isAdmin ? 'Administrator' : isManager ? 'Manager / HR' : 'Karyawan'}
         </h3>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '12px' }}>
           {getMenusForRole().map((menu, idx) => (
-            <MenuCard 
-              key={idx} 
-              icon={menu.icon} 
-              label={menu.label} 
-              onClick={menu.onClick} 
-              isDark={isDark} 
-            />
+            <MenuCard key={idx} icon={menu.icon} label={menu.label} onClick={menu.onClick} isDark={isDark} />
           ))}
         </div>
       </div>
 
       {/* RIWAYAT HARI INI (Hanya untuk selain admin) */}
-      {user.role !== 'admin' && (
+      {!isAdmin && (
         <div style={{ padding: '0 20px', marginBottom: '20px' }}>
           <h3 style={{ fontSize: '14px', fontWeight: '700', color: textMain, margin: '0 0 12px 0' }}>Aktivitas Hari Ini</h3>
           {loading ? (
             <SkeletonCard isDark={isDark} />
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-              <TimelineItem
-                label="Check-In" time={jamMasuk ? new Date(jamMasuk).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) : 'Belum'}
-                done={!!jamMasuk} color="#10b981" isDark={isDark}
-              />
-              <TimelineItem
-                label="Check-Out" time={jamPulang ? new Date(jamPulang).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) : 'Belum'}
-                done={!!jamPulang} color="#ef4444" isDark={isDark}
-              />
+              <TimelineItem label="Check-In" time={jamMasuk ? new Date(jamMasuk).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) : 'Belum'} done={!!jamMasuk} color="#10b981" isDark={isDark} />
+              <TimelineItem label="Check-Out" time={jamPulang ? new Date(jamPulang).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) : 'Belum'} done={!!jamPulang} color="#ef4444" isDark={isDark} />
             </div>
           )}
         </div>
@@ -277,6 +340,7 @@ export default function Dashboard() {
   );
 }
 
+// KOMPONEN PENDUKUNG
 function StatCard({ label, value, unit, color, isDark }) {
   return (
     <div style={{
@@ -289,6 +353,21 @@ function StatCard({ label, value, unit, color, isDark }) {
         {value}<span style={{ fontSize: '10px', fontWeight: '600', color: '#94a3b8', marginLeft: '2px' }}>{unit}</span>
       </div>
       <div style={{ fontSize: '10px', color: '#94a3b8', fontWeight: '600', marginTop: '4px' }}>{label}</div>
+    </div>
+  );
+}
+
+function MiniStat({ label, value, icon, color, bgCard }) {
+  return (
+    <div style={{
+      background: bgCard, padding: '14px', borderRadius: '14px',
+      boxShadow: '0 2px 8px rgba(0,0,0,0.04)'
+    }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
+        <span style={{ fontSize: '16px' }}>{icon}</span>
+        <span style={{ fontSize: '20px', fontWeight: '900', color }}>{value}</span>
+      </div>
+      <div style={{ fontSize: '10.5px', color: '#64748b', fontWeight: '600' }}>{label}</div>
     </div>
   );
 }
