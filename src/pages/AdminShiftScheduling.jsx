@@ -52,29 +52,36 @@ export default function AdminShiftScheduling() {
     setSelectedKaryawanIds(prev => prev.includes(id) ? prev.filter(item => item !== id) : [...prev, id]);
   };
 
-  const handleTanggalChange = (tgl) => {
-    const day = new Date(tgl).getDay(); 
-    let newKeterangan = 'Masuk';
-    let newShiftId = formAssign.shift_id;
-
-    if (day === 0) { newKeterangan = 'Libur'; newShiftId = ''; } 
-    else if (day === 6) {
-      const shiftSabtu = masterShift.find(s => s.nama_shift.toLowerCase().includes('sabtu'));
-      if (shiftSabtu) newShiftId = shiftSabtu.id;
-    }
-    setFormAssign(prev => ({ ...prev, tanggal: tgl, keterangan: newKeterangan, shift_id: newShiftId }));
-  };
-
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (selectedKaryawanIds.length === 0) return showToast('Pilih minimal satu karyawan!', 'warning');
     if (formAssign.keterangan === 'Masuk' && !formAssign.shift_id) return showToast('Pilih shift kerja!', 'warning');
     
     setLoading(true);
+
+    // LOGIKA CROSS-MIDNIGHT
+    let tglSelesai = formAssign.tanggal;
+    if (formAssign.keterangan === 'Masuk' && formAssign.shift_id) {
+      const selectedShift = masterShift.find(s => s.id === formAssign.shift_id);
+      // Jika jam pulang lebih kecil dari jam masuk (misal masuk 22:00, pulang 06:00), berarti lewat tengah malam
+      if (selectedShift && selectedShift.jam_pulang < selectedShift.jam_masuk) {
+        const nextDay = new Date(formAssign.tanggal);
+        nextDay.setDate(nextDay.getDate() + 1);
+        tglSelesai = nextDay.toISOString().split('T')[0];
+      }
+    }
+
+    // Ambil ID user yang sedang login (Admin) untuk audit log
+    const { data: { session } } = await supabase.auth.getSession();
+
     const payload = selectedKaryawanIds.map(uid => ({
-      uid: uid, tanggal: formAssign.tanggal,
+      uid: uid, 
+      tanggal: formAssign.tanggal,
+      tanggal_selesai: formAssign.keterangan === 'Libur' ? formAssign.tanggal : tglSelesai,
       shift_id: formAssign.keterangan === 'Libur' ? null : formAssign.shift_id,
-      keterangan: formAssign.keterangan
+      keterangan: formAssign.keterangan,
+      is_override: true,
+      diubah_oleh: session?.user?.id
     }));
 
     const { error } = await supabase.from('jadwal').upsert(payload, { onConflict: 'uid, tanggal' });
@@ -87,12 +94,11 @@ export default function AdminShiftScheduling() {
     <div style={{ minHeight: '100dvh', backgroundColor: '#f4f7fb', fontFamily: 'Inter, sans-serif', maxWidth: '480px', margin: '0 auto', paddingBottom: '24px' }}>
       <ToastContainer toasts={toasts} />
 
-      {/* HEADER - Kembali ke Manajemen Shift */}
       <div style={{ background: 'linear-gradient(135deg, #0f2b5b 0%, #1e4a9e 100%)', padding: '24px 20px', color: 'white', borderBottomLeftRadius: '24px', borderBottomRightRadius: '24px', display: 'flex', alignItems: 'center', gap: '12px' }}>
         <button onClick={() => navigate('/admin/shift')} style={{ background: 'rgba(255,255,255,0.2)', border: 'none', color: 'white', width: '36px', height: '36px', borderRadius: '10px', cursor: 'pointer', fontSize: '16px' }}>←</button>
         <div>
           <h1 style={{ fontSize: '18px', fontWeight: '900', margin: 0 }}>Shift Scheduling</h1>
-          <p style={{ fontSize: '12px', opacity: 0.8, margin: '2px 0 0 0' }}>Tugaskan jadwal ke karyawan</p>
+          <p style={{ fontSize: '12px', opacity: 0.8, margin: '2px 0 0 0' }}>Penugasan tanggal spesifik</p>
         </div>
       </div>
 
@@ -101,8 +107,8 @@ export default function AdminShiftScheduling() {
           <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
             
             <div>
-              <label style={{ fontSize: '12px', fontWeight: '600', color: '#475569' }}>Tanggal</label>
-              <input type="date" value={formAssign.tanggal} onChange={(e) => handleTanggalChange(e.target.value)} style={{ width: '100%', padding: '10px', borderRadius: '8px', border: '1px solid #cbd5e1', marginTop: '4px' }} required />
+              <label style={{ fontSize: '12px', fontWeight: '600', color: '#475569' }}>Tanggal Mulai Shift</label>
+              <input type="date" value={formAssign.tanggal} onChange={(e) => setFormAssign({...formAssign, tanggal: e.target.value})} style={{ width: '100%', padding: '10px', borderRadius: '8px', border: '1px solid #cbd5e1', marginTop: '4px' }} required />
             </div>
 
             <div style={{ display: 'flex', gap: '10px' }}>
