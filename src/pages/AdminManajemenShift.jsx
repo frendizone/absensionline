@@ -38,14 +38,6 @@ export default function AdminManajemenShift() {
       path: '#'
     },
     {
-      title: 'Monitoring Absensi',
-      desc: 'Memantau kehadiran berdasarkan shift yang sudah ditentukan.',
-      icon: '📋',
-      color: '#f0f9ff',
-      iconColor: '#0ea5e9',
-      path: '/admin/rekap'
-    },
-    {
       title: 'Hari Libur',
       desc: 'Pengaturan libur mingguan dan hari libur nasional.',
       icon: '🏖️',
