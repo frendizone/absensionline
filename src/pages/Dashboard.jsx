@@ -162,12 +162,13 @@ export default function Dashboard() {
       ];
     }
 
-    // Default Staff
+    // Di dalam Dashboard.jsx, pada getMenusForRole() untuk role staff/manager:
+
     return [
       { icon: "⏱️", label: "Absensi", onClick: () => navigate('/attendance') },
-      { icon: "📅", label: "Izin/Cuti", onClick: () => showToast('Fitur Izin/Cuti segera hadir!', 'info') },
-      { icon: "💵", label: "Slip Gaji", onClick: () => showToast('Fitur Slip Gaji segera hadir!', 'info') },
-      { icon: "📊", label: "Laporan", onClick: () => showToast('Fitur Laporan segera hadir!', 'info') },
+      { icon: "📅", label: "Jadwal", onClick: () => navigate('/jadwal') }, // BARU
+      { icon: "✈️", label: "Izin/Cuti", onClick: () => navigate('/izin-cuti') }, // DIUBAH
+      { icon: "🕒", label: "Lembur", onClick: () => navigate('/lembur') }, // BARU
     ];
   };
 

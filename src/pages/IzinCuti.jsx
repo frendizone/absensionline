@@ -1,0 +1,131 @@
+import { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { supabase } from '../lib/supabaseClient';
+import { useToast, ToastContainer } from '../components/Toast';
+
+export default function IzinCuti() {
+  const navigate = useNavigate();
+  const { toasts, showToast } = useToast();
+  const [riwayat, setRiwayat] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [showForm, setShowForm] = useState(false);
+  
+  // Form State
+  const [jenis, setJenis] = useState('Izin');
+  const [tglMulai, setTglMulai] = useState('');
+  const [tglSelesai, setTglSelesai] = useState('');
+  const [alasan, setAlasan] = useState('');
+  const [submitLoading, setSubmitLoading] = useState(false);
+
+  useEffect(() => {
+    fetchRiwayat();
+  }, []);
+
+  const fetchRiwayat = async () => {
+    const { data: { session } } = await supabase.auth.getSession();
+    if (!session) return;
+    const { data } = await supabase.from('izin_cuti').select('*').eq('uid', session.user.id).order('created_at', { ascending: false });
+    if (data) setRiwayat(data);
+    setLoading(false);
+  };
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    if (!tglMulai || !tglSelesai || !alasan) return showToast('Lengkapi semua data!', 'warning');
+    setSubmitLoading(true);
+
+    const { data: { session } } = await supabase.auth.getSession();
+    const { error } = await supabase.from('izin_cuti').insert({
+      uid: session.user.id,
+      jenis,
+      tanggal_mulai: tglMulai,
+      tanggal_selesai: tglSelesai,
+      alasan
+    });
+
+    if (error) showToast('Gagal mengajukan: ' + error.message, 'error');
+    else {
+      showToast('Pengajuan berhasil dikirim!', 'success');
+      setShowForm(false);
+      setTglMulai(''); setTglSelesai(''); setAlasan('');
+      fetchRiwayat();
+    }
+    setSubmitLoading(false);
+  };
+
+  return (
+    <div style={{ minHeight: '100dvh', backgroundColor: '#f4f7fb', fontFamily: 'Inter, sans-serif', maxWidth: '480px', margin: '0 auto', paddingBottom: '24px' }}>
+      <ToastContainer toasts={toasts} />
+      
+      {/* HEADER */}
+      <div style={{ background: 'linear-gradient(135deg, #0f2b5b 0%, #1e4a9e 100%)', padding: '24px 20px', color: 'white', borderBottomLeftRadius: '24px', borderBottomRightRadius: '24px', display: 'flex', alignItems: 'center', gap: '12px' }}>
+        <button onClick={() => navigate('/dashboard')} style={{ background: 'rgba(255,255,255,0.2)', border: 'none', color: 'white', width: '36px', height: '36px', borderRadius: '10px', cursor: 'pointer', fontSize: '16px' }}>←</button>
+        <div style={{ flex: 1 }}>
+          <h1 style={{ fontSize: '18px', fontWeight: '900', margin: 0 }}>Izin & Cuti</h1>
+          <p style={{ fontSize: '12px', opacity: 0.8, margin: '2px 0 0 0' }}>Ajukan dan pantau status</p>
+        </div>
+        <button onClick={() => setShowForm(!showForm)} style={{ background: '#10b981', border: 'none', color: 'white', padding: '8px 12px', borderRadius: '8px', fontWeight: 'bold', cursor: 'pointer', fontSize: '12px' }}>
+          {showForm ? 'Tutup' : '+ Ajukan'}
+        </button>
+      </div>
+
+      <div style={{ padding: '20px' }}>
+        {/* FORM PENGAJUAN */}
+        {showForm && (
+          <form onSubmit={handleSubmit} style={{ background: 'white', padding: '20px', borderRadius: '16px', marginBottom: '20px', boxShadow: '0 4px 12px rgba(0,0,0,0.05)' }}>
+            <h3 style={{ fontSize: '14px', fontWeight: '700', marginBottom: '12px', color: '#1e293b' }}>Form Pengajuan</h3>
+            
+            <label style={{ fontSize: '12px', fontWeight: '600', color: '#475569' }}>Jenis</label>
+            <select value={jenis} onChange={(e) => setJenis(e.target.value)} style={{ width: '100%', padding: '10px', borderRadius: '8px', border: '1px solid #cbd5e1', marginBottom: '12px', marginTop: '4px' }}>
+              <option value="Izin">Izin (Keperluan Mendadak)</option>
+              <option value="Sakit">Sakit (Butuh Surat Dokter)</option>
+              <option value="Cuti Tahunan">Cuti Tahunan</option>
+            </select>
+
+            <div style={{ display: 'flex', gap: '10px', marginBottom: '12px' }}>
+              <div style={{ flex: 1 }}>
+                <label style={{ fontSize: '12px', fontWeight: '600', color: '#475569' }}>Mulai</label>
+                <input type="date" value={tglMulai} onChange={(e) => setTglMulai(e.target.value)} style={{ width: '100%', padding: '10px', borderRadius: '8px', border: '1px solid #cbd5e1', marginTop: '4px' }} />
+              </div>
+              <div style={{ flex: 1 }}>
+                <label style={{ fontSize: '12px', fontWeight: '600', color: '#475569' }}>Selesai</label>
+                <input type="date" value={tglSelesai} onChange={(e) => setTglSelesai(e.target.value)} style={{ width: '100%', padding: '10px', borderRadius: '8px', border: '1px solid #cbd5e1', marginTop: '4px' }} />
+              </div>
+            </div>
+
+            <label style={{ fontSize: '12px', fontWeight: '600', color: '#475569' }}>Alasan / Keterangan</label>
+            <textarea value={alasan} onChange={(e) => setAlasan(e.target.value)} rows="3" style={{ width: '100%', padding: '10px', borderRadius: '8px', border: '1px solid #cbd5e1', marginBottom: '16px', marginTop: '4px', resize: 'none' }} placeholder="Tulis alasan..." />
+
+            <button type="submit" disabled={submitLoading} style={{ width: '100%', padding: '12px', borderRadius: '10px', border: 'none', background: '#2563eb', color: 'white', fontWeight: 'bold', cursor: submitLoading ? 'not-allowed' : 'pointer' }}>
+              {submitLoading ? 'Mengirim...' : 'Kirim Pengajuan'}
+            </button>
+          </form>
+        )}
+
+        {/* RIWAYAT */}
+        <h3 style={{ fontSize: '14px', fontWeight: '700', marginBottom: '12px', color: '#1e293b' }}>Riwayat Pengajuan</h3>
+        {loading ? (
+          <div style={{ textAlign: 'center', color: '#64748b' }}>Memuat...</div>
+        ) : riwayat.length === 0 ? (
+          <div style={{ textAlign: 'center', padding: '30px', background: 'white', borderRadius: '16px', color: '#94a3b8', fontSize: '13px' }}>Belum ada pengajuan.</div>
+        ) : (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+            {riwayat.map((r, i) => (
+              <div key={i} style={{ background: 'white', padding: '14px 16px', borderRadius: '14px', boxShadow: '0 2px 8px rgba(0,0,0,0.04)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <div>
+                  <div style={{ fontSize: '13px', fontWeight: '700', color: '#1e293b' }}>{r.jenis}</div>
+                  <div style={{ fontSize: '11px', color: '#64748b', marginTop: '2px' }}>
+                    {new Date(r.tanggal_mulai).toLocaleDateString('id-ID', { day: 'numeric', month: 'short' })} - {new Date(r.tanggal_selesai).toLocaleDateString('id-ID', { day: 'numeric', month: 'short' })}
+                  </div>
+                </div>
+                <div style={{ padding: '4px 10px', borderRadius: '8px', fontSize: '10px', fontWeight: '700', background: r.status === 'Disetujui' ? '#d1fae5' : r.status === 'Ditolak' ? '#fee2e2' : '#fef3c7', color: r.status === 'Disetujui' ? '#065f46' : r.status === 'Ditolak' ? '#991b1b' : '#92400e' }}>
+                  {r.status}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

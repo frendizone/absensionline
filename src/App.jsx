@@ -2,11 +2,14 @@ import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import Login from './pages/Login';
 import Dashboard from './pages/Dashboard';
 import Attendance from './pages/Attendance';
-import Admin from './pages/Admin'; // Halaman utama admin
-import AdminRekap from './pages/AdminRekap'; // Halaman baru
-import AdminKaryawan from './pages/AdminKaryawan'; // Halaman baru
+import AdminRekap from './pages/AdminRekap';
+import AdminKaryawan from './pages/AdminKaryawan';
 import History from './pages/History';
 import Placeholder from './pages/Placeholder';
+// Import halaman baru
+import Jadwal from './pages/Jadwal';
+import IzinCuti from './pages/IzinCuti';
+import Lembur from './pages/Lembur';
 
 export default function App() {
   return (
@@ -16,12 +19,16 @@ export default function App() {
         <Route path="/dashboard" element={<Dashboard />} />
         <Route path="/attendance" element={<Attendance />} />
         
-        {/* Rute Admin dipisah-pisah */}
-        <Route path="/admin" element={<Admin />} />
         <Route path="/admin/rekap" element={<AdminRekap />} />
         <Route path="/admin/karyawan" element={<AdminKaryawan />} />
         
         <Route path="/history" element={<History />} />
+        
+        {/* Rute Fitur Baru */}
+        <Route path="/jadwal" element={<Jadwal />} />
+        <Route path="/izin-cuti" element={<IzinCuti />} />
+        <Route path="/lembur" element={<Lembur />} />
+        
         <Route path="/profile" element={<Placeholder title="Profil Saya" icon="👤" />} />
         <Route path="*" element={<Navigate to="/" />} />
       </Routes>
