@@ -19,7 +19,8 @@ export default function AdminJadwal() {
   });
   
   // State Form Master Shift
-  const [formShift, setFormShift] = useState({ nama_shift: '', jam_masuk: '', jam_pulang: '' });
+  const [formShift, setFormShift] = useState({ id: null, nama_shift: '', jam_masuk: '', jam_pulang: '' });
+  const [isEditShift, setIsEditShift] = useState(false);
 
   useEffect(() => {
     fetchData();
@@ -45,29 +46,69 @@ export default function AdminJadwal() {
       tanggal: formAssign.tanggal,
       shift_id: formAssign.keterangan === 'Libur' ? null : formAssign.shift_id,
       keterangan: formAssign.keterangan
-    }, { onConflict: 'uid, tanggal' }); // Asumsi Anda punya constraint unik di (uid, tanggal)
+    }, { onConflict: 'uid, tanggal' });
 
     if (error) showToast('Gagal menyimpan jadwal: ' + error.message, 'error');
     else { showToast('Jadwal berhasil disimpan!', 'success'); }
   };
 
-  // --- FUNGSI TAMBAH MASTER SHIFT ---
+  // --- FUNGSI SIMPAN MASTER SHIFT (TAMBAH / EDIT) ---
   const handleShiftSubmit = async (e) => {
     e.preventDefault();
     if (!formShift.nama_shift || !formShift.jam_masuk || !formShift.jam_pulang) return showToast('Lengkapi data shift!', 'warning');
 
-    const { error } = await supabase.from('master_shift').insert({
-      nama_shift: formShift.nama_shift,
-      jam_masuk: formShift.jam_masuk,
-      jam_pulang: formShift.jam_pulang
-    });
+    if (isEditShift) {
+      // Proses Edit
+      const { error } = await supabase.from('master_shift').update({
+        nama_shift: formShift.nama_shift,
+        jam_masuk: formShift.jam_masuk,
+        jam_pulang: formShift.jam_pulang
+      }).eq('id', formShift.id);
 
-    if (error) showToast('Gagal menambah shift: ' + error.message, 'error');
-    else {
-      showToast('Shift berhasil ditambahkan!', 'success');
-      setFormShift({ nama_shift: '', jam_masuk: '', jam_pulang: '' });
-      fetchData();
+      if (error) showToast('Gagal update shift: ' + error.message, 'error');
+      else {
+        showToast('Shift berhasil diperbarui!', 'success');
+        resetShiftForm();
+        fetchData();
+      }
+    } else {
+      // Proses Tambah
+      const { error } = await supabase.from('master_shift').insert({
+        nama_shift: formShift.nama_shift,
+        jam_masuk: formShift.jam_masuk,
+        jam_pulang: formShift.jam_pulang
+      });
+
+      if (error) showToast('Gagal menambah shift: ' + error.message, 'error');
+      else {
+        showToast('Shift berhasil ditambahkan!', 'success');
+        resetShiftForm();
+        fetchData();
+      }
     }
+  };
+
+  const handleEditShiftClick = (shift) => {
+    setFormShift({
+      id: shift.id,
+      nama_shift: shift.nama_shift,
+      jam_masuk: shift.jam_masuk,
+      jam_pulang: shift.jam_pulang
+    });
+    setIsEditShift(true);
+  };
+
+  const handleDeleteShift = async (id, nama) => {
+    if (!confirm(`Hapus shift "${nama}"? Jadwal karyawan yang menggunakan shift ini mungkin akan terpengaruh.`)) return;
+    
+    const { error } = await supabase.from('master_shift').delete().eq('id', id);
+    if (error) showToast('Gagal menghapus shift: ' + error.message, 'error');
+    else { showToast('Shift berhasil dihapus!', 'success'); fetchData(); }
+  };
+
+  const resetShiftForm = () => {
+    setFormShift({ id: null, nama_shift: '', jam_masuk: '', jam_pulang: '' });
+    setIsEditShift(false);
   };
 
   return (
@@ -136,7 +177,15 @@ export default function AdminJadwal() {
           /* --- TAB MASTER SHIFT --- */
           <div>
             <div style={{ background: 'white', padding: '20px', borderRadius: '16px', boxShadow: '0 4px 12px rgba(0,0,0,0.05)', marginBottom: '20px' }}>
-              <h3 style={{ fontSize: '14px', fontWeight: '700', marginBottom: '16px', color: '#1e293b' }}>Tambah Shift Baru</h3>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
+                <h3 style={{ fontSize: '14px', fontWeight: '700', color: '#1e293b', margin: 0 }}>
+                  {isEditShift ? 'Edit Shift' : 'Tambah Shift Baru'}
+                </h3>
+                {isEditShift && (
+                  <button onClick={resetShiftForm} style={{ background: 'none', border: 'none', color: '#ef4444', fontSize: '11px', fontWeight: 'bold', cursor: 'pointer' }}>Batal Edit</button>
+                )}
+              </div>
+              
               <form onSubmit={handleShiftSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
                 <div>
                   <label style={{ fontSize: '12px', fontWeight: '600', color: '#475569' }}>Nama Shift</label>
@@ -152,7 +201,9 @@ export default function AdminJadwal() {
                     <input type="time" value={formShift.jam_pulang} onChange={(e) => setFormShift({...formShift, jam_pulang: e.target.value})} style={{ width: '100%', padding: '10px', borderRadius: '8px', border: '1px solid #cbd5e1', marginTop: '4px' }} required />
                   </div>
                 </div>
-                <button type="submit" style={{ background: '#10b981', color: 'white', padding: '10px', borderRadius: '10px', border: 'none', fontWeight: 'bold', cursor: 'pointer', marginTop: '6px' }}>+ Tambah Shift</button>
+                <button type="submit" style={{ background: isEditShift ? '#f59e0b' : '#10b981', color: 'white', padding: '10px', borderRadius: '10px', border: 'none', fontWeight: 'bold', cursor: 'pointer', marginTop: '6px' }}>
+                  {isEditShift ? 'Update Shift' : '+ Tambah Shift'}
+                </button>
               </form>
             </div>
 
@@ -163,6 +214,10 @@ export default function AdminJadwal() {
                   <div>
                     <div style={{ fontSize: '13px', fontWeight: '700', color: '#1e293b' }}>{s.nama_shift}</div>
                     <div style={{ fontSize: '11px', color: '#64748b', marginTop: '2px' }}>{s.jam_masuk} - {s.jam_pulang}</div>
+                  </div>
+                  <div style={{ display: 'flex', gap: '6px' }}>
+                    <button onClick={() => handleEditShiftClick(s)} style={{ background: '#eff6ff', border: 'none', color: '#2563eb', padding: '6px', borderRadius: '8px', fontSize: '12px', cursor: 'pointer' }}>✏️</button>
+                    <button onClick={() => handleDeleteShift(s.id, s.nama_shift)} style={{ background: '#fef2f2', border: 'none', color: '#ef4444', padding: '6px', borderRadius: '8px', fontSize: '12px', cursor: 'pointer' }}>🗑️</button>
                   </div>
                 </div>
               ))}
