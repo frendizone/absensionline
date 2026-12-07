@@ -47,6 +47,26 @@ export default function AdminKaryawan() {
     else { showToast(`Perangkat ${nama} berhasil di-reset!`, 'success'); fetchData(); }
   };
 
+  // --- FITUR HAPUS KARYAWAN ---
+  const handleDeleteKaryawan = async (userId, nama) => {
+    if (!confirm(`⚠️ PERINGATAN KERAS!\n\nApakah Anda yakin ingin MENGHAPUS karyawan ${nama} secara permanen?\n\nData absensi, izin, dan lembur miliknya mungkin akan ikut terhapus (tergantung pengaturan database).`)) return;
+    
+    // 1. Hapus dari tabel users
+    const { error: dbError } = await supabase.from('users').delete().eq('id', userId);
+    
+    if (dbError) {
+      showToast('Gagal menghapus data: ' + dbError.message, 'error');
+      return;
+    }
+
+    // Catatan: Menghapus dari Supabase Auth (sistem login) membutuhkan hak akses Admin (Service Role Key).
+    // Jika Anda menggunakan Anon Key di frontend, user di Auth mungkin masih ada, 
+    // tapi karena data di tabel 'users' sudah dihapus, dia tidak akan bisa masuk ke Dashboard.
+    
+    showToast(`Karyawan ${nama} berhasil dihapus!`, 'success');
+    fetchData(); // Refresh list
+  };
+
   // --- FITUR TAMBAH/HAPUS DIVISI ---
   const handleAddDivisi = async (e) => {
     e.preventDefault();
@@ -58,7 +78,7 @@ export default function AdminKaryawan() {
     } else {
       showToast('Divisi berhasil ditambahkan!', 'success');
       setNewDivisi('');
-      fetchDivisi(); // Refresh list
+      fetchDivisi();
     }
   };
 
@@ -81,7 +101,7 @@ export default function AdminKaryawan() {
       setIsEdit(false);
       setFormData({ 
         id: null, nip: '', nama: '', 
-        bagian: divisiList[0]?.nama || '', // Set default ke divisi pertama
+        bagian: divisiList[0]?.nama || '',
         role: 'staff', password: '' 
       });
     }
@@ -154,9 +174,17 @@ export default function AdminKaryawan() {
                   <div style={{ fontWeight: '700', fontSize: '13px', color: '#1e293b' }}>{u.nama}</div>
                   <div style={{ fontSize: '11px', color: '#64748b', marginTop: '2px' }}>{u.nip} · {u.bagian || 'Umum'} · <span style={{ textTransform: 'capitalize' }}>{u.role}</span></div>
                 </div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexShrink: 0 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '4px', flexShrink: 0 }}>
+                  {/* Tombol Edit */}
                   <button onClick={() => handleOpenModal(u)} style={{ background: '#eff6ff', border: 'none', color: '#2563eb', padding: '6px', borderRadius: '8px', fontSize: '12px', cursor: 'pointer' }}>✏️</button>
-                  <div style={{ padding: '4px 8px', borderRadius: '8px', fontSize: '10px', fontWeight: '700', background: u.device_id ? '#d1fae5' : '#fee2e2', color: u.device_id ? '#065f46' : '#991b1b' }}>{u.device_id ? '🔒' : '🔓'}</div>
+                  
+                  {/* Tombol Hapus */}
+                  {u.role !== 'admin' && ( // Mencegah admin menghapus dirinya sendiri
+                    <button onClick={() => handleDeleteKaryawan(u.id, u.nama)} style={{ background: '#fef2f2', border: 'none', color: '#ef4444', padding: '6px', borderRadius: '8px', fontSize: '12px', cursor: 'pointer' }}>🗑️</button>
+                  )}
+
+                  {/* Status Device & Reset */}
+                  <div style={{ padding: '4px 8px', borderRadius: '8px', fontSize: '10px', fontWeight: '700', background: u.device_id ? '#d1fae5' : '#fee2e2', color: u.device_id ? '#065f46' : '#991b1b', marginLeft: '2px' }}>{u.device_id ? '🔒' : '🔓'}</div>
                   {u.device_id && <button onClick={() => handleResetDevice(u.id, u.nama)} style={{ background: '#fee2e2', border: 'none', color: '#ef4444', padding: '4px 8px', borderRadius: '8px', fontSize: '10px', fontWeight: '700', cursor: 'pointer' }}>Reset</button>}
                 </div>
               </div>
