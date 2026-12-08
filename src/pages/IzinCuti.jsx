@@ -41,7 +41,7 @@ export default function IzinCuti() {
       tanggal_mulai: tglMulai,
       tanggal_selesai: tglSelesai,
       alasan,
-      status_manager: 'Pending', 
+      status_manager: 'Pending',
       status_hrd: 'Pending' 
     });
 

@@ -10,21 +10,28 @@ export default function ManagerApproval() {
   const [loading, setLoading] = useState(true);
   const [dataIzin, setDataIzin] = useState([]);
   const [dataLembur, setDataLembur] = useState([]);
+  const [refreshTrigger, setRefreshTrigger] = useState(0);
 
-  useEffect(() => { fetchData(); }, []);
+  useEffect(() => { 
+    fetchData(); 
+  }, [refreshTrigger]);
 
   const fetchData = async () => {
     setLoading(true);
-    // Manager melihat yang status_manager masih Pending
-    const { data: izin } = await supabase.from('izin_cuti')
+    
+    // Ambil data yang HANYA status_manager === 'Pending'
+    const { data: izin, error: err1 } = await supabase.from('izin_cuti')
       .select('*, users(nama, nip, bagian)')
       .eq('status_manager', 'Pending')
       .order('created_at', { ascending: false });
       
-    const { data: lembur } = await supabase.from('lembur')
+    const { data: lembur, error: err2 } = await supabase.from('lembur')
       .select('*, users(nama, nip, bagian)')
       .eq('status_manager', 'Pending')
       .order('created_at', { ascending: false });
+
+    if (err1) console.error("Error Izin:", err1);
+    if (err2) console.error("Error Lembur:", err2);
 
     if (izin) setDataIzin(izin);
     if (lembur) setDataLembur(lembur);
@@ -41,51 +48,54 @@ export default function ManagerApproval() {
       showToast('Gagal: ' + error.message, 'error');
     } else {
       showToast(`Pengajuan di-${action.toLowerCase()} oleh Manager!`, 'success');
-      fetchData();
+      
+      // Hapus data dari state lokal agar langsung hilang dari UI tanpa nunggu fetch ulang
+      if (table === 'izin_cuti') setDataIzin(prev => prev.filter(item => item.id !== id));
+      if (table === 'lembur') setDataLembur(prev => prev.filter(item => item.id !== id));
+      
+      // Trigger refresh data dari database untuk memastikan sinkronisasi
+      setRefreshTrigger(prev => prev + 1);
     }
   };
 
-  const renderCard = (item, type) => {
-    const isPending = item.status_manager === 'Pending';
-    return (
-      <div key={item.id} style={{ background: 'white', padding: '16px', borderRadius: '14px', boxShadow: '0 2px 8px rgba(0,0,0,0.04)', borderLeft: '4px solid #f59e0b', marginBottom: '10px' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '8px' }}>
-          <div>
-            <div style={{ fontSize: '14px', fontWeight: '800', color: '#1e293b' }}>{item.users?.nama}</div>
-            <div style={{ fontSize: '11px', color: '#64748b' }}>{item.users?.nip} · {item.users?.bagian}</div>
-          </div>
-          <span style={{ fontSize: '10px', background: '#fef3c7', color: '#92400e', padding: '4px 8px', borderRadius: '8px', fontWeight: '700', height: 'fit-content' }}>
-            Menunggu Manager
-          </span>
+  const renderCard = (item, type) => (
+    <div key={item.id} style={{ background: 'white', padding: '16px', borderRadius: '14px', boxShadow: '0 2px 8px rgba(0,0,0,0.04)', borderLeft: '4px solid #f59e0b', marginBottom: '10px' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '8px' }}>
+        <div>
+          <div style={{ fontSize: '14px', fontWeight: '800', color: '#1e293b' }}>{item.users?.nama}</div>
+          <div style={{ fontSize: '11px', color: '#64748b' }}>{item.users?.nip} · {item.users?.bagian}</div>
         </div>
-        <div style={{ background: '#f8fafc', padding: '12px', borderRadius: '10px', marginBottom: '12px', fontSize: '12px', color: '#334155' }}>
-          {type === 'izin' ? (
-            <>
-              <div style={{ fontWeight: '700', color: '#2563eb', marginBottom: '4px' }}>{item.jenis}</div>
-              <div>📅 {new Date(item.tanggal_mulai).toLocaleDateString('id-ID')} s/d {new Date(item.tanggal_selesai).toLocaleDateString('id-ID')}</div>
-              <div style={{ marginTop: '4px', fontStyle: 'italic' }}>"{item.alasan}"</div>
-            </>
-          ) : (
-            <>
-              <div style={{ fontWeight: '700', color: '#2563eb', marginBottom: '4px' }}>Lembur</div>
-              <div>📅 {new Date(item.tanggal).toLocaleDateString('id-ID')} ({item.jam_mulai.substring(0,5)} - {item.jam_selesai.substring(0,5)})</div>
-              <div style={{ marginTop: '4px', fontStyle: 'italic' }}>"{item.alasan}"</div>
-            </>
-          )}
-        </div>
-        {isPending && (
-          <div style={{ display: 'flex', gap: '8px' }}>
-            <button onClick={() => handleAction(type === 'izin' ? 'izin_cuti' : 'lembur', item.id, 'Disetujui')} style={{ flex: 1, padding: '10px', borderRadius: '8px', border: 'none', background: '#10b981', color: 'white', fontWeight: '700', fontSize: '12px', cursor: 'pointer' }}>✓ Setujui</button>
-            <button onClick={() => handleAction(type === 'izin' ? 'izin_cuti' : 'lembur', item.id, 'Ditolak')} style={{ flex: 1, padding: '10px', borderRadius: '8px', border: '1px solid #fecaca', background: '#fef2f2', color: '#ef4444', fontWeight: '700', fontSize: '12px', cursor: 'pointer' }}>✕ Tolak</button>
-          </div>
+        <span style={{ fontSize: '10px', background: '#fef3c7', color: '#92400e', padding: '4px 8px', borderRadius: '8px', fontWeight: '700', height: 'fit-content' }}>
+          Menunggu Manager
+        </span>
+      </div>
+      <div style={{ background: '#f8fafc', padding: '12px', borderRadius: '10px', marginBottom: '12px', fontSize: '12px', color: '#334155' }}>
+        {type === 'izin' ? (
+          <>
+            <div style={{ fontWeight: '700', color: '#2563eb', marginBottom: '4px' }}>{item.jenis}</div>
+            <div>📅 {new Date(item.tanggal_mulai).toLocaleDateString('id-ID')} s/d {new Date(item.tanggal_selesai).toLocaleDateString('id-ID')}</div>
+            <div style={{ marginTop: '4px', fontStyle: 'italic' }}>"{item.alasan}"</div>
+          </>
+        ) : (
+          <>
+            <div style={{ fontWeight: '700', color: '#2563eb', marginBottom: '4px' }}>Lembur</div>
+            <div>📅 {new Date(item.tanggal).toLocaleDateString('id-ID')} ({item.jam_mulai.substring(0,5)} - {item.jam_selesai.substring(0,5)})</div>
+            <div style={{ marginTop: '4px', fontStyle: 'italic' }}>"{item.alasan}"</div>
+          </>
         )}
       </div>
-    );
-  };
+      <div style={{ display: 'flex', gap: '8px' }}>
+        <button onClick={() => handleAction(type === 'izin' ? 'izin_cuti' : 'lembur', item.id, 'Disetujui')} style={{ flex: 1, padding: '10px', borderRadius: '8px', border: 'none', background: '#10b981', color: 'white', fontWeight: '700', fontSize: '12px', cursor: 'pointer' }}>✓ Setujui</button>
+        <button onClick={() => handleAction(type === 'izin' ? 'izin_cuti' : 'lembur', item.id, 'Ditolak')} style={{ flex: 1, padding: '10px', borderRadius: '8px', border: '1px solid #fecaca', background: '#fef2f2', color: '#ef4444', fontWeight: '700', fontSize: '12px', cursor: 'pointer' }}>✕ Tolak</button>
+      </div>
+    </div>
+  );
 
   return (
     <div style={{ minHeight: '100dvh', backgroundColor: '#f4f7fb', fontFamily: 'Inter, sans-serif', maxWidth: '480px', margin: '0 auto', paddingBottom: '24px' }}>
       <ToastContainer toasts={toasts} />
+      
+      {/* HEADER */}
       <div style={{ background: 'linear-gradient(135deg, #065f46 0%, #10b981 100%)', padding: '24px 20px', color: 'white', borderBottomLeftRadius: '24px', borderBottomRightRadius: '24px', display: 'flex', alignItems: 'center', gap: '12px' }}>
         <button onClick={() => navigate('/dashboard')} style={{ background: 'rgba(255,255,255,0.2)', border: 'none', color: 'white', width: '36px', height: '36px', borderRadius: '10px', cursor: 'pointer', fontSize: '16px' }}>←</button>
         <div>
@@ -94,11 +104,13 @@ export default function ManagerApproval() {
         </div>
       </div>
 
+      {/* TAB NAVIGASI */}
       <div style={{ display: 'flex', gap: '10px', padding: '20px 20px 10px 20px' }}>
         <button onClick={() => setActiveTab('izin')} style={{ flex: 1, padding: '12px', borderRadius: '12px', border: 'none', fontWeight: 'bold', cursor: 'pointer', fontSize: '13px', backgroundColor: activeTab === 'izin' ? '#065f46' : 'white', color: activeTab === 'izin' ? 'white' : '#64748b', boxShadow: activeTab === 'izin' ? '0 4px 12px rgba(6,95,70,0.3)' : 'none' }}>📄 Izin / Cuti</button>
         <button onClick={() => setActiveTab('lembur')} style={{ flex: 1, padding: '12px', borderRadius: '12px', border: 'none', fontWeight: 'bold', cursor: 'pointer', fontSize: '13px', backgroundColor: activeTab === 'lembur' ? '#065f46' : 'white', color: activeTab === 'lembur' ? 'white' : '#64748b', boxShadow: activeTab === 'lembur' ? '0 4px 12px rgba(6,95,70,0.3)' : 'none' }}>🕒 Lembur</button>
       </div>
 
+      {/* KONTEN LIST */}
       <div style={{ padding: '10px 20px 40px 20px' }}>
         {loading ? (
           <div style={{ textAlign: 'center', padding: '40px 0', color: '#64748b' }}>Memuat data...</div>
