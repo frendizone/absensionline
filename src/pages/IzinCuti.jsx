@@ -10,22 +10,35 @@ export default function IzinCuti() {
   const [loading, setLoading] = useState(true);
   const [showForm, setShowForm] = useState(false);
   
+  // State untuk daftar Manager
+  const [managers, setManagers] = useState([]);
+
   // Form State
   const [jenis, setJenis] = useState('Izin');
   const [tglMulai, setTglMulai] = useState('');
   const [tglSelesai, setTglSelesai] = useState('');
   const [alasan, setAlasan] = useState('');
+  const [approverId, setApproverId] = useState(''); // State untuk Assign To
   const [submitLoading, setSubmitLoading] = useState(false);
 
   useEffect(() => {
     fetchRiwayat();
+    fetchManagers();
   }, []);
+
+  const fetchManagers = async () => {
+    // Mengambil user dengan role manager atau hr untuk dijadikan approver
+    const { data } = await supabase.from('users')
+      .select('id, nama, role')
+      .in('role', ['manager', 'hr'])
+      .order('nama');
+    if (data) setManagers(data);
+  };
 
   const fetchRiwayat = async () => {
     const { data: { session } } = await supabase.auth.getSession();
     if (!session) return;
     
-    // Ambil data terbaru
     const { data } = await supabase.from('izin_cuti')
       .select('*')
       .eq('uid', session.user.id)
@@ -37,18 +50,18 @@ export default function IzinCuti() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!tglMulai || !tglSelesai || !alasan) return showToast('Lengkapi semua data!', 'warning');
+    if (!tglMulai || !tglSelesai || !alasan || !approverId) return showToast('Lengkapi semua data termasuk Assign To!', 'warning');
     setSubmitLoading(true);
 
     const { data: { session } } = await supabase.auth.getSession();
     
-    // Pastikan menggunakan kolom status_manager dan status_hrd
     const { error } = await supabase.from('izin_cuti').insert({
       uid: session.user.id,
       jenis,
       tanggal_mulai: tglMulai,
       tanggal_selesai: tglSelesai,
       alasan,
+      approver_id: approverId, // Simpan ID Manager yang dipilih
       status_manager: 'Pending',
       status_hrd: 'Pending'
     });
@@ -57,13 +70,12 @@ export default function IzinCuti() {
     else {
       showToast('Pengajuan berhasil dikirim!', 'success');
       setShowForm(false);
-      setTglMulai(''); setTglSelesai(''); setAlasan('');
+      setTglMulai(''); setTglSelesai(''); setAlasan(''); setApproverId('');
       fetchRiwayat();
     }
     setSubmitLoading(false);
   };
 
-  // --- FUNGSI TAMPILAN STATUS ---
   const renderStatus = (item) => {
     if (item.status_manager === 'Ditolak' || item.status_hrd === 'Ditolak') {
       return <span style={{ padding: '4px 10px', borderRadius: '8px', fontSize: '10px', fontWeight: '700', background: '#fee2e2', color: '#991b1b' }}>Ditolak</span>;
@@ -109,19 +121,28 @@ export default function IzinCuti() {
               <option value="Cuti Tahunan">Cuti Tahunan</option>
             </select>
 
+            {/* KOLOM ASSIGN TO */}
+            <label style={{ fontSize: '12px', fontWeight: '600', color: '#475569' }}>Assign To (Atasan/Manager)</label>
+            <select value={approverId} onChange={(e) => setApproverId(e.target.value)} style={{ width: '100%', padding: '10px', borderRadius: '8px', border: '1px solid #cbd5e1', marginBottom: '12px', marginTop: '4px' }} required>
+              <option value="" disabled>Pilih Atasan yang menyetujui...</option>
+              {managers.map(m => (
+                <option key={m.id} value={m.id}>{m.nama} ({m.role.toUpperCase()})</option>
+              ))}
+            </select>
+
             <div style={{ display: 'flex', gap: '10px', marginBottom: '12px' }}>
               <div style={{ flex: 1 }}>
                 <label style={{ fontSize: '12px', fontWeight: '600', color: '#475569' }}>Mulai</label>
-                <input type="date" value={tglMulai} onChange={(e) => setTglMulai(e.target.value)} style={{ width: '100%', padding: '10px', borderRadius: '8px', border: '1px solid #cbd5e1', marginTop: '4px' }} />
+                <input type="date" value={tglMulai} onChange={(e) => setTglMulai(e.target.value)} style={{ width: '100%', padding: '10px', borderRadius: '8px', border: '1px solid #cbd5e1', marginTop: '4px' }} required />
               </div>
               <div style={{ flex: 1 }}>
                 <label style={{ fontSize: '12px', fontWeight: '600', color: '#475569' }}>Selesai</label>
-                <input type="date" value={tglSelesai} onChange={(e) => setTglSelesai(e.target.value)} style={{ width: '100%', padding: '10px', borderRadius: '8px', border: '1px solid #cbd5e1', marginTop: '4px' }} />
+                <input type="date" value={tglSelesai} onChange={(e) => setTglSelesai(e.target.value)} style={{ width: '100%', padding: '10px', borderRadius: '8px', border: '1px solid #cbd5e1', marginTop: '4px' }} required />
               </div>
             </div>
 
             <label style={{ fontSize: '12px', fontWeight: '600', color: '#475569' }}>Alasan / Keterangan</label>
-            <textarea value={alasan} onChange={(e) => setAlasan(e.target.value)} rows="3" style={{ width: '100%', padding: '10px', borderRadius: '8px', border: '1px solid #cbd5e1', marginBottom: '16px', marginTop: '4px', resize: 'none' }} placeholder="Tulis alasan..." />
+            <textarea value={alasan} onChange={(e) => setAlasan(e.target.value)} rows="3" style={{ width: '100%', padding: '10px', borderRadius: '8px', border: '1px solid #cbd5e1', marginBottom: '16px', marginTop: '4px', resize: 'none' }} placeholder="Tulis alasan..." required />
 
             <button type="submit" disabled={submitLoading} style={{ width: '100%', padding: '12px', borderRadius: '10px', border: 'none', background: '#2563eb', color: 'white', fontWeight: 'bold', cursor: submitLoading ? 'not-allowed' : 'pointer' }}>
               {submitLoading ? 'Mengirim...' : 'Kirim Pengajuan'}
@@ -145,7 +166,6 @@ export default function IzinCuti() {
                     {new Date(r.tanggal_mulai).toLocaleDateString('id-ID', { day: 'numeric', month: 'short' })} - {new Date(r.tanggal_selesai).toLocaleDateString('id-ID', { day: 'numeric', month: 'short' })}
                   </div>
                 </div>
-                {/* TAMPILAN STATUS BARU */}
                 {renderStatus(r)}
               </div>
             ))}

@@ -16,22 +16,22 @@ export default function ManagerApproval() {
     fetchData(); 
   }, [refreshTrigger]);
 
-  const fetchData = async () => {
+    const fetchData = async () => {
     setLoading(true);
+    const { data: { session } } = await supabase.auth.getSession();
     
-    // Ambil data yang HANYA status_manager === 'Pending'
-    const { data: izin, error: err1 } = await supabase.from('izin_cuti')
-      .select('*, users(nama, nip, bagian)')
+    // Ambil HANYA yang di-assign ke manager ini
+    const { data: izin } = await supabase.from('izin_cuti')
+      .select('*, users!izin_cuti_uid_fkey(nama, nip, bagian)')
+      .eq('approver_id', session.user.id) // <-- FILTER DISINI
       .eq('status_manager', 'Pending')
       .order('created_at', { ascending: false });
       
     const { data: lembur } = await supabase.from('lembur')
-      .select('*, users!lembur_requested_by_fkey(nama, nip, bagian)') // Atau sesuaikan nama foreign key di Supabase
+      .select('*, users!lembur_uid_fkey(nama, nip, bagian)')
+      .eq('approver_id', session.user.id) // <-- FILTER DISINI
       .eq('status_manager', 'Pending')
       .order('created_at', { ascending: false });
-
-    if (err1) console.error("Error Izin:", err1);
-    if (err2) console.error("Error Lembur:", err2);
 
     if (izin) setDataIzin(izin);
     if (lembur) setDataLembur(lembur);
