@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '../lib/supabaseClient';
 import { useToast, ToastContainer } from '../components/Toast';
@@ -20,9 +20,12 @@ export default function BuatSPL() {
   const [selectedKaryawan, setSelectedKaryawan] = useState([]);
   const [submitLoading, setSubmitLoading] = useState(false);
 
+  // State untuk Filter Divisi
+  const [filterDivisi, setFilterDivisi] = useState('Semua');
+
   useEffect(() => {
     const fetchData = async () => {
-      const { data: users } = await supabase.from('users').select('id, nama, nip, role').order('nama');
+      const { data: users } = await supabase.from('users').select('id, nama, nip, role, bagian').order('nama');
       if (users) {
         setDataKaryawan(users.filter(u => u.role !== 'admin' && u.role !== 'manager' && u.role !== 'hr'));
         setManagers(users.filter(u => u.role === 'manager'));
@@ -32,10 +35,39 @@ export default function BuatSPL() {
     fetchData();
   }, []);
 
+  // Daftar Divisi Unik untuk Filter
+  const daftarDivisi = useMemo(() => {
+    const divisi = dataKaryawan.map(u => u.bagian || 'Umum');
+    return ['Semua', ...new Set(divisi)];
+  }, [dataKaryawan]);
+
+  // Karyawan yang ditampilkan berdasarkan filter
+  const filteredKaryawan = useMemo(() => {
+    if (filterDivisi === 'Semua') return dataKaryawan;
+    return dataKaryawan.filter(u => (u.bagian || 'Umum') === filterDivisi);
+  }, [dataKaryawan, filterDivisi]);
+
+  // --- LOGIKA PILIH KARYAWAN ---
+  const handleSelectAll = () => {
+    const allFilteredIds = filteredKaryawan.map(u => u.id);
+    // Jika semua yang difilter sudah terpilih, maka hilangkan centangnya (Uncheck All)
+    const isAllSelected = allFilteredIds.every(id => selectedKaryawan.includes(id));
+    
+    if (isAllSelected) {
+      setSelectedKaryawan(prev => prev.filter(id => !allFilteredIds.includes(id)));
+    } else {
+      setSelectedKaryawan(prev => [...new Set([...prev, ...allFilteredIds])]);
+    }
+  };
+
+  const toggleKaryawan = (id) => {
+    setSelectedKaryawan(prev => prev.includes(id) ? prev.filter(item => item !== id) : [...prev, id]);
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (!tanggal || !jamMulai || !jamSelesai || !keterangan || !approverId || selectedKaryawan.length === 0) {
-      return showToast('Lengkapi semua data dan pilih karyawan!', 'warning');
+      return showToast('Lengkapi semua data dan pilih minimal 1 karyawan!', 'warning');
     }
     
     setSubmitLoading(true);
@@ -73,19 +105,11 @@ export default function BuatSPL() {
     setSubmitLoading(false);
   };
 
-  const toggleKaryawan = (id) => {
-    setSelectedKaryawan(prev => prev.includes(id) ? prev.filter(item => item !== id) : [...prev, id]);
-  };
-
-  const handleSelectAll = () => {
-    if (selectedKaryawan.length === dataKaryawan.length) setSelectedKaryawan([]);
-    else setSelectedKaryawan(dataKaryawan.map(k => k.id));
-  };
-
   return (
     <div style={{ minHeight: '100dvh', backgroundColor: '#f4f7fb', fontFamily: 'Inter, sans-serif', maxWidth: '480px', margin: '0 auto', paddingBottom: '24px' }}>
       <ToastContainer toasts={toasts} />
       
+      {/* HEADER */}
       <div style={{ background: 'linear-gradient(135deg, #0f2b5b 0%, #1e4a9e 100%)', padding: '24px 20px', color: 'white', borderBottomLeftRadius: '24px', borderBottomRightRadius: '24px', display: 'flex', alignItems: 'center', gap: '12px' }}>
         <button onClick={() => navigate('/dashboard')} style={{ background: 'rgba(255,255,255,0.2)', border: 'none', color: 'white', width: '36px', height: '36px', borderRadius: '10px', cursor: 'pointer', fontSize: '16px' }}>←</button>
         <div>
@@ -126,26 +150,36 @@ export default function BuatSPL() {
             </select>
           </div>
 
-          {/* PILIH KARYAWAN */}
+          {/* PILIH KARYAWAN DENGAN FILTER DIVISI */}
           <div style={{ border: '1px solid #cbd5e1', borderRadius: '10px', padding: '12px', background: '#f8fafc', marginBottom: '16px' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
               <label style={{ fontSize: '12px', fontWeight: '700', color: '#1e293b' }}>
-                Karyawan Lembur <span style={{ color: '#2563eb' }}>({selectedKaryawan.length} terpilih)</span>
+                Karyawan Lembur <span style={{ color: '#2563eb' }}>({selectedKaryawan.length})</span>
               </label>
+              {/* DROPDOWN FILTER DIVISI */}
+              <select 
+                value={filterDivisi} 
+                onChange={(e) => setFilterDivisi(e.target.value)}
+                style={{ padding: '6px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '11px', outline: 'none', fontWeight: '600' }}
+              >
+                {daftarDivisi.map(d => <option key={d} value={d}>Bagian: {d}</option>)}
+              </select>
             </div>
+            
             <div style={{ borderBottom: '1px solid #e2e8f0', paddingBottom: '8px', marginBottom: '8px' }}>
               <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', fontSize: '12px', fontWeight: '600', color: '#2563eb' }}>
-                <input type="checkbox" onChange={handleSelectAll} checked={dataKaryawan.length > 0 && selectedKaryawan.length === dataKaryawan.length} style={{ width: '16px', height: '16px' }} />
-                Pilih Semua Karyawan
+                <input type="checkbox" onChange={handleSelectAll} checked={filteredKaryawan.length > 0 && filteredKaryawan.every(u => selectedKaryawan.includes(u.id))} style={{ width: '16px', height: '16px' }} />
+                Pilih Semua (Bagian {filterDivisi})
               </label>
             </div>
-            <div style={{ maxHeight: '150px', overflowY: 'auto' }}>
-              {dataKaryawan.map(k => (
+            
+            <div style={{ maxHeight: '180px', overflowY: 'auto' }}>
+              {filteredKaryawan.map(k => (
                 <label key={k.id} style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '6px 0', cursor: 'pointer', fontSize: '12px', borderBottom: '1px dashed #f1f5f9' }}>
                   <input type="checkbox" checked={selectedKaryawan.includes(k.id)} onChange={() => toggleKaryawan(k.id)} style={{ width: '16px', height: '16px' }} />
                   <div>
                     <div style={{ fontWeight: '600', color: '#334155' }}>{k.nama}</div>
-                    <div style={{ fontSize: '10px', color: '#94a3b8' }}>{k.nip}</div>
+                    <div style={{ fontSize: '10px', color: '#94a3b8' }}>{k.nip} · {k.bagian}</div>
                   </div>
                 </label>
               ))}
