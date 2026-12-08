@@ -129,23 +129,29 @@ export default function Lembur() {
           <div style={{ textAlign: 'center', padding: '30px', background: 'white', borderRadius: '16px', color: '#94a3b8', fontSize: '13px' }}>Belum ada pengajuan lembur.</div>
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-            {riwayat.map((r, i) => (
-              <div key={i} style={{ background: 'white', padding: '14px 16px', borderRadius: '14px', boxShadow: '0 2px 8px rgba(0,0,0,0.04)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <div style={{ flex: 1, paddingRight: '10px' }}>
-                  <div style={{ fontSize: '13px', fontWeight: '700', color: '#1e293b' }}>
-                    {new Date(r.tanggal).toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'short' })}
+                        {riwayat.map((r, i) => (
+              <div key={i} style={{ background: 'white', padding: '14px 16px', borderRadius: '14px', boxShadow: '0 2px 8px rgba(0,0,0,0.04)' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <div>
+                    <div style={{ fontSize: '13px', fontWeight: '700', color: '#1e293b' }}>{r.jenis}</div>
+                    <div style={{ fontSize: '11px', color: '#64748b', marginTop: '2px' }}>
+                      {new Date(r.tanggal_mulai).toLocaleDateString('id-ID', { day: 'numeric', month: 'short' })} - {new Date(r.tanggal_selesai).toLocaleDateString('id-ID', { day: 'numeric', month: 'short' })}
+                    </div>
                   </div>
-                  <div style={{ fontSize: '11px', color: '#64748b', marginTop: '2px' }}>
-                    Durasi: {r.durasi_jam} Jam
-                  </div>
-                  <div style={{ fontSize: '11px', color: '#94a3b8', marginTop: '4px', fontStyle: 'italic', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '200px' }}>
-                    "{r.keterangan}"
-                  </div>
-                </div>
-                {/* TAMPILAN STATUS BERJENJANG */}
-                <div style={{ flexShrink: 0 }}>
                   {renderStatus(r)}
                 </div>
+
+                {/* TAMPILKAN CATATAN DI SINI */}
+                {r.catatan_manager && (
+                  <div style={{ marginTop: '8px', paddingTop: '8px', borderTop: '1px dashed #e2e8f0', fontSize: '11px', color: '#475569' }}>
+                    💬 <b>Manager:</b> {r.catatan_manager}
+                  </div>
+                )}
+                {r.catatan_hrd && (
+                  <div style={{ marginTop: '4px', fontSize: '11px', color: '#475569' }}>
+                    💬 <b>HRD:</b> {r.catatan_hrd}
+                  </div>
+                )}
               </div>
             ))}
           </div>
