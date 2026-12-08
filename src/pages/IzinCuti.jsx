@@ -12,6 +12,7 @@ export default function IzinCuti() {
   
   // State untuk daftar Manager
   const [managers, setManagers] = useState([]);
+  const [loadingManagers, setLoadingManagers] = useState(true);
 
   // Form State
   const [jenis, setJenis] = useState('Izin');
@@ -27,12 +28,22 @@ export default function IzinCuti() {
   }, []);
 
   const fetchManagers = async () => {
-    // Mengambil user dengan role manager atau hr untuk dijadikan approver
-    const { data } = await supabase.from('users')
-      .select('id, nama, role')
-      .in('role', ['manager', 'hr'])
-      .order('nama');
-    if (data) setManagers(data);
+    setLoadingManagers(true);
+    try {
+      // Mengambil user dengan role manager atau hr
+      const { data, error } = await supabase.from('users')
+        .select('id, nama, role')
+        .in('role', ['manager', 'hr'])
+        .order('nama');
+      
+      if (error) throw error;
+      if (data) setManagers(data);
+    } catch (err) {
+      console.error("Gagal load manager:", err.message);
+      showToast('Gagal memuat daftar atasan', 'error');
+    } finally {
+      setLoadingManagers(false);
+    }
   };
 
   const fetchRiwayat = async () => {
@@ -61,13 +72,14 @@ export default function IzinCuti() {
       tanggal_mulai: tglMulai,
       tanggal_selesai: tglSelesai,
       alasan,
-      approver_id: approverId, // Simpan ID Manager yang dipilih
+      approver_id: approverId,
       status_manager: 'Pending',
       status_hrd: 'Pending'
     });
 
-    if (error) showToast('Gagal mengajukan: ' + error.message, 'error');
-    else {
+    if (error) {
+      showToast('Gagal mengajukan: ' + error.message, 'error');
+    } else {
       showToast('Pengajuan berhasil dikirim!', 'success');
       setShowForm(false);
       setTglMulai(''); setTglSelesai(''); setAlasan(''); setApproverId('');
@@ -124,11 +136,19 @@ export default function IzinCuti() {
               </select>
             </div>
 
-            {/* 2. ASSIGN TO (DIPINDAHKAN KE SINI AGAR JELAS) */}
+            {/* 2. ASSIGN TO (DROPDOWN MANAGER) */}
             <div style={{ marginBottom: '12px' }}>
               <label style={{ fontSize: '12px', fontWeight: '600', color: '#475569', display: 'block', marginBottom: '4px' }}>Assign To (Atasan/Manager)</label>
-              <select value={approverId} onChange={(e) => setApproverId(e.target.value)} style={{ width: '100%', padding: '10px', borderRadius: '8px', border: '1px solid #cbd5e1', backgroundColor: '#f8fafc' }} required>
-                <option value="" disabled>Pilih Atasan yang menyetujui...</option>
+              <select 
+                value={approverId} 
+                onChange={(e) => setApproverId(e.target.value)} 
+                style={{ width: '100%', padding: '10px', borderRadius: '8px', border: '1px solid #cbd5e1', backgroundColor: '#f8fafc' }} 
+                required
+                disabled={loadingManagers}
+              >
+                <option value="" disabled>
+                  {loadingManagers ? 'Memuat data atasan...' : managers.length === 0 ? '❌ Tidak ada Manager/HR di database' : 'Pilih Atasan yang menyetujui...'}
+                </option>
                 {managers.map(m => (
                   <option key={m.id} value={m.id}>{m.nama} ({m.role.toUpperCase()})</option>
                 ))}
@@ -153,7 +173,7 @@ export default function IzinCuti() {
               <textarea value={alasan} onChange={(e) => setAlasan(e.target.value)} rows="3" style={{ width: '100%', padding: '10px', borderRadius: '8px', border: '1px solid #cbd5e1', resize: 'none' }} placeholder="Tulis alasan..." required />
             </div>
 
-            <button type="submit" disabled={submitLoading} style={{ width: '100%', padding: '14px', borderRadius: '10px', border: 'none', background: '#2563eb', color: 'white', fontWeight: 'bold', cursor: submitLoading ? 'not-allowed' : 'pointer' }}>
+            <button type="submit" disabled={submitLoading || managers.length === 0} style={{ width: '100%', padding: '14px', borderRadius: '10px', border: 'none', background: '#2563eb', color: 'white', fontWeight: 'bold', cursor: (submitLoading || managers.length === 0) ? 'not-allowed' : 'pointer', opacity: managers.length === 0 ? 0.6 : 1 }}>
               {submitLoading ? 'Mengirim...' : 'Kirim Pengajuan'}
             </button>
           </form>
