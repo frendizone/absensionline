@@ -18,7 +18,7 @@ export default function IzinCuti() {
   const [tglMulai, setTglMulai] = useState('');
   const [tglSelesai, setTglSelesai] = useState('');
   const [alasan, setAlasan] = useState('');
-  const [approverId, setApproverId] = useState(''); // State untuk Assign To
+  const [approverId, setApproverId] = useState(''); // State Assign To
   const [submitLoading, setSubmitLoading] = useState(false);
 
   useEffect(() => {
@@ -112,39 +112,48 @@ export default function IzinCuti() {
         {/* FORM PENGAJUAN */}
         {showForm && (
           <form onSubmit={handleSubmit} style={{ background: 'white', padding: '20px', borderRadius: '16px', marginBottom: '20px', boxShadow: '0 4px 12px rgba(0,0,0,0.05)' }}>
-            <h3 style={{ fontSize: '14px', fontWeight: '700', marginBottom: '12px', color: '#1e293b' }}>Form Pengajuan</h3>
+            <h3 style={{ fontSize: '14px', fontWeight: '700', marginBottom: '16px', color: '#1e293b' }}>Form Pengajuan</h3>
             
-            <label style={{ fontSize: '12px', fontWeight: '600', color: '#475569' }}>Jenis</label>
-            <select value={jenis} onChange={(e) => setJenis(e.target.value)} style={{ width: '100%', padding: '10px', borderRadius: '8px', border: '1px solid #cbd5e1', marginBottom: '12px', marginTop: '4px' }}>
-              <option value="Izin">Izin (Keperluan Mendadak)</option>
-              <option value="Sakit">Sakit (Butuh Surat Dokter)</option>
-              <option value="Cuti Tahunan">Cuti Tahunan</option>
-            </select>
+            {/* 1. JENIS */}
+            <div style={{ marginBottom: '12px' }}>
+              <label style={{ fontSize: '12px', fontWeight: '600', color: '#475569', display: 'block', marginBottom: '4px' }}>Jenis Pengajuan</label>
+              <select value={jenis} onChange={(e) => setJenis(e.target.value)} style={{ width: '100%', padding: '10px', borderRadius: '8px', border: '1px solid #cbd5e1' }}>
+                <option value="Izin">Izin (Keperluan Mendadak)</option>
+                <option value="Sakit">Sakit (Butuh Surat Dokter)</option>
+                <option value="Cuti Tahunan">Cuti Tahunan</option>
+              </select>
+            </div>
 
-            {/* KOLOM ASSIGN TO */}
-            <label style={{ fontSize: '12px', fontWeight: '600', color: '#475569' }}>Assign To (Atasan/Manager)</label>
-            <select value={approverId} onChange={(e) => setApproverId(e.target.value)} style={{ width: '100%', padding: '10px', borderRadius: '8px', border: '1px solid #cbd5e1', marginBottom: '12px', marginTop: '4px' }} required>
-              <option value="" disabled>Pilih Atasan yang menyetujui...</option>
-              {managers.map(m => (
-                <option key={m.id} value={m.id}>{m.nama} ({m.role.toUpperCase()})</option>
-              ))}
-            </select>
+            {/* 2. ASSIGN TO (DIPINDAHKAN KE SINI AGAR JELAS) */}
+            <div style={{ marginBottom: '12px' }}>
+              <label style={{ fontSize: '12px', fontWeight: '600', color: '#475569', display: 'block', marginBottom: '4px' }}>Assign To (Atasan/Manager)</label>
+              <select value={approverId} onChange={(e) => setApproverId(e.target.value)} style={{ width: '100%', padding: '10px', borderRadius: '8px', border: '1px solid #cbd5e1', backgroundColor: '#f8fafc' }} required>
+                <option value="" disabled>Pilih Atasan yang menyetujui...</option>
+                {managers.map(m => (
+                  <option key={m.id} value={m.id}>{m.nama} ({m.role.toUpperCase()})</option>
+                ))}
+              </select>
+            </div>
 
+            {/* 3. TANGGAL */}
             <div style={{ display: 'flex', gap: '10px', marginBottom: '12px' }}>
               <div style={{ flex: 1 }}>
-                <label style={{ fontSize: '12px', fontWeight: '600', color: '#475569' }}>Mulai</label>
-                <input type="date" value={tglMulai} onChange={(e) => setTglMulai(e.target.value)} style={{ width: '100%', padding: '10px', borderRadius: '8px', border: '1px solid #cbd5e1', marginTop: '4px' }} required />
+                <label style={{ fontSize: '12px', fontWeight: '600', color: '#475569', display: 'block', marginBottom: '4px' }}>Mulai</label>
+                <input type="date" value={tglMulai} onChange={(e) => setTglMulai(e.target.value)} style={{ width: '100%', padding: '10px', borderRadius: '8px', border: '1px solid #cbd5e1' }} required />
               </div>
               <div style={{ flex: 1 }}>
-                <label style={{ fontSize: '12px', fontWeight: '600', color: '#475569' }}>Selesai</label>
-                <input type="date" value={tglSelesai} onChange={(e) => setTglSelesai(e.target.value)} style={{ width: '100%', padding: '10px', borderRadius: '8px', border: '1px solid #cbd5e1', marginTop: '4px' }} required />
+                <label style={{ fontSize: '12px', fontWeight: '600', color: '#475569', display: 'block', marginBottom: '4px' }}>Selesai</label>
+                <input type="date" value={tglSelesai} onChange={(e) => setTglSelesai(e.target.value)} style={{ width: '100%', padding: '10px', borderRadius: '8px', border: '1px solid #cbd5e1' }} required />
               </div>
             </div>
 
-            <label style={{ fontSize: '12px', fontWeight: '600', color: '#475569' }}>Alasan / Keterangan</label>
-            <textarea value={alasan} onChange={(e) => setAlasan(e.target.value)} rows="3" style={{ width: '100%', padding: '10px', borderRadius: '8px', border: '1px solid #cbd5e1', marginBottom: '16px', marginTop: '4px', resize: 'none' }} placeholder="Tulis alasan..." required />
+            {/* 4. ALASAN */}
+            <div style={{ marginBottom: '16px' }}>
+              <label style={{ fontSize: '12px', fontWeight: '600', color: '#475569', display: 'block', marginBottom: '4px' }}>Alasan / Keterangan</label>
+              <textarea value={alasan} onChange={(e) => setAlasan(e.target.value)} rows="3" style={{ width: '100%', padding: '10px', borderRadius: '8px', border: '1px solid #cbd5e1', resize: 'none' }} placeholder="Tulis alasan..." required />
+            </div>
 
-            <button type="submit" disabled={submitLoading} style={{ width: '100%', padding: '12px', borderRadius: '10px', border: 'none', background: '#2563eb', color: 'white', fontWeight: 'bold', cursor: submitLoading ? 'not-allowed' : 'pointer' }}>
+            <button type="submit" disabled={submitLoading} style={{ width: '100%', padding: '14px', borderRadius: '10px', border: 'none', background: '#2563eb', color: 'white', fontWeight: 'bold', cursor: submitLoading ? 'not-allowed' : 'pointer' }}>
               {submitLoading ? 'Mengirim...' : 'Kirim Pengajuan'}
             </button>
           </form>
