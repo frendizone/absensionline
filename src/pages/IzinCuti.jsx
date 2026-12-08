@@ -10,7 +10,7 @@ export default function IzinCuti() {
   const [loading, setLoading] = useState(true);
   const [showForm, setShowForm] = useState(false);
   
-  // State untuk daftar Manager
+  // State Manager
   const [managers, setManagers] = useState([]);
 
   // Form State
@@ -18,7 +18,11 @@ export default function IzinCuti() {
   const [tglMulai, setTglMulai] = useState('');
   const [tglSelesai, setTglSelesai] = useState('');
   const [alasan, setAlasan] = useState('');
-  const [approverId, setApproverId] = useState(''); // State Assign To
+  const [approverId, setApproverId] = useState('');
+  
+  // State Khusus File Upload
+  const [fileSurat, setFileSurat] = useState(null);
+  
   const [submitLoading, setSubmitLoading] = useState(false);
 
   useEffect(() => {
@@ -49,11 +53,45 @@ export default function IzinCuti() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!tglMulai || !tglSelesai || !alasan || !approverId) return showToast('Lengkapi semua data termasuk Assign To!', 'warning');
-    setSubmitLoading(true);
+    
+    // Validasi
+    if (!tglMulai || !tglSelesai || !alasan || !approverId) {
+      return showToast('Lengkapi semua data termasuk Assign To!', 'warning');
+    }
+    if (jenis === 'Sakit' && !fileSurat) {
+      return showToast('Wajib melampirkan surat dokter untuk pengajuan Sakit!', 'warning');
+    }
 
+    setSubmitLoading(true);
     const { data: { session } } = await supabase.auth.getSession();
     
+    let uploadedUrl = null;
+
+    // --- PROSES UPLOAD FILE (JIKA SAKIT) ---
+    if (jenis === 'Sakit' && fileSurat) {
+      const fileExt = fileSurat.name.split('.').pop();
+      const fileName = `${session.user.id}-${Date.now()}.${fileExt}`;
+      
+      // Upload ke bucket 'surat_dokter'
+      const { error: uploadError } = await supabase.storage
+        .from('surat_dokter')
+        .upload(fileName, fileSurat);
+
+      if (uploadError) {
+        showToast('Gagal upload surat: ' + uploadError.message, 'error');
+        setSubmitLoading(false);
+        return;
+      }
+
+      // Ambil URL publiknya
+      const { data: publicUrlData } = supabase.storage
+        .from('surat_dokter')
+        .getPublicUrl(fileName);
+      
+      uploadedUrl = publicUrlData.publicUrl;
+    }
+
+    // --- SIMPAN DATA KE DATABASE ---
     const { error } = await supabase.from('izin_cuti').insert({
       uid: session.user.id,
       jenis,
@@ -62,7 +100,8 @@ export default function IzinCuti() {
       alasan,
       approver_id: approverId,
       status_manager: 'Pending',
-      status_hrd: 'Pending'
+      status_hrd: 'Pending',
+      surat_dokter_url: uploadedUrl // Simpan URL file
     });
 
     if (error) {
@@ -70,7 +109,7 @@ export default function IzinCuti() {
     } else {
       showToast('Pengajuan berhasil dikirim!', 'success');
       setShowForm(false);
-      setTglMulai(''); setTglSelesai(''); setAlasan(''); setApproverId('');
+      setTglMulai(''); setTglSelesai(''); setAlasan(''); setApproverId(''); setFileSurat(null);
       fetchRiwayat();
     }
     setSubmitLoading(false);
@@ -112,7 +151,7 @@ export default function IzinCuti() {
         {/* FORM PENGAJUAN */}
         {showForm && (
           <form onSubmit={handleSubmit} style={{ background: 'white', padding: '20px', borderRadius: '16px', marginBottom: '20px', boxShadow: '0 4px 12px rgba(0,0,0,0.05)' }}>
-            <h3 style={{ fontSize: '14px', fontWeight: '700', marginBottom: '16px', color: '#1e293b' }}>Form Pengajuan bosku</h3>
+            <h3 style={{ fontSize: '14px', fontWeight: '700', marginBottom: '16px', color: '#1e293b' }}>Form Pengajuan</h3>
             
             {/* 1. JENIS */}
             <div style={{ marginBottom: '12px' }}>
@@ -124,27 +163,35 @@ export default function IzinCuti() {
               </select>
             </div>
 
-            {/* 2. ASSIGN TO */}
+            {/* 2. UPLOAD SURAT (HANYA MUNCUL JIKA SAKIT) */}
+            {jenis === 'Sakit' && (
+              <div style={{ marginBottom: '12px', background: '#fef2f2', padding: '12px', borderRadius: '8px', border: '1px dashed #fca5a5' }}>
+                <label style={{ fontSize: '12px', fontWeight: '700', color: '#b91c1c', display: 'block', marginBottom: '4px' }}>
+                  Upload Surat Dokter (Wajib)
+                </label>
+                <input 
+                  type="file" 
+                  accept="image/*,.pdf"
+                  onChange={(e) => setFileSurat(e.target.files[0])} 
+                  style={{ width: '100%', fontSize: '12px', color: '#475569' }} 
+                  required
+                />
+                <p style={{ fontSize: '10px', color: '#94a3b8', marginTop: '4px', margin: 0 }}>Format: JPG, PNG, atau PDF. Maks 2MB.</p>
+              </div>
+            )}
+
+            {/* 3. ASSIGN TO */}
             <div style={{ marginBottom: '12px' }}>
               <label style={{ fontSize: '12px', fontWeight: '600', color: '#475569', display: 'block', marginBottom: '4px' }}>Assign To (Atasan/Manager)</label>
-              <select 
-                value={approverId} 
-                onChange={(e) => setApproverId(e.target.value)} 
-                style={{ width: '100%', padding: '10px', borderRadius: '8px', border: '1px solid #cbd5e1', backgroundColor: '#f8fafc' }} 
-                required
-              >
-                <option value="" disabled>Pilih Atasan...</option>
-                {managers.length === 0 ? (
-                  <option value="" disabled>Loading / Tidak ada data Manager</option>
-                ) : (
-                  managers.map(m => (
-                    <option key={m.id} value={m.id}>{m.nama} ({m.role.toUpperCase()})</option>
-                  ))
-                )}
+              <select value={approverId} onChange={(e) => setApproverId(e.target.value)} style={{ width: '100%', padding: '10px', borderRadius: '8px', border: '1px solid #cbd5e1', backgroundColor: '#f8fafc' }} required>
+                <option value="" disabled>Pilih Atasan yang menyetujui...</option>
+                {managers.map(m => (
+                  <option key={m.id} value={m.id}>{m.nama} ({m.role.toUpperCase()})</option>
+                ))}
               </select>
             </div>
 
-            {/* 3. TANGGAL */}
+            {/* 4. TANGGAL */}
             <div style={{ display: 'flex', gap: '10px', marginBottom: '12px' }}>
               <div style={{ flex: 1 }}>
                 <label style={{ fontSize: '12px', fontWeight: '600', color: '#475569', display: 'block', marginBottom: '4px' }}>Mulai</label>
@@ -156,7 +203,7 @@ export default function IzinCuti() {
               </div>
             </div>
 
-            {/* 4. ALASAN */}
+            {/* 5. ALASAN */}
             <div style={{ marginBottom: '16px' }}>
               <label style={{ fontSize: '12px', fontWeight: '600', color: '#475569', display: 'block', marginBottom: '4px' }}>Alasan / Keterangan</label>
               <textarea value={alasan} onChange={(e) => setAlasan(e.target.value)} rows="3" style={{ width: '100%', padding: '10px', borderRadius: '8px', border: '1px solid #cbd5e1', resize: 'none' }} placeholder="Tulis alasan..." required />
@@ -183,6 +230,13 @@ export default function IzinCuti() {
                   <div style={{ fontSize: '11px', color: '#64748b', marginTop: '2px' }}>
                     {new Date(r.tanggal_mulai).toLocaleDateString('id-ID', { day: 'numeric', month: 'short' })} - {new Date(r.tanggal_selesai).toLocaleDateString('id-ID', { day: 'numeric', month: 'short' })}
                   </div>
+                  
+                  {/* LINK LIHAT SURAT JIKA ADA */}
+                  {r.surat_dokter_url && (
+                    <a href={r.surat_dokter_url} target="_blank" rel="noreferrer" style={{ fontSize: '11px', color: '#2563eb', display: 'inline-block', marginTop: '6px', textDecoration: 'underline' }}>
+                      📄 Lihat Surat Dokter
+                    </a>
+                  )}
                 </div>
                 {renderStatus(r)}
               </div>
