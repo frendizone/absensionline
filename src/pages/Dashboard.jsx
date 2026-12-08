@@ -109,18 +109,18 @@ export default function Dashboard() {
         }));
       }
 
-      // 4. Data Khusus Manager (Pending Manager)
-            if (profile.role === 'manager') {
-        // Hitung yang benar-benar belum di-approve
+            // 4. Data Khusus Manager (Pending Manager)
+      if (profile.role === 'manager') {
+        // Hitung HANYA berdasarkan status_manager (sama persis seperti di halaman Approval)
         const { count: countIzin } = await supabase.from('izin_cuti')
           .select('*', { count: 'exact', head: true })
-          .eq('status_manager', 'Pending')
-          .is('approved_by_manager', null); 
+          .eq('approver_id', session.user.id) // Pastikan yang di-assign ke manager ini
+          .eq('status_manager', 'Pending');
           
         const { count: countLembur } = await supabase.from('lembur')
           .select('*', { count: 'exact', head: true })
-          .eq('status_manager', 'Pending')
-          .is('approved_by_manager', null);
+          .eq('approver_id', session.user.id) // Pastikan yang di-assign ke manager ini
+          .eq('status_manager', 'Pending');
 
         setStats(prev => ({ ...prev, pendingApproval: (countIzin || 0) + (countLembur || 0) }));
       }
