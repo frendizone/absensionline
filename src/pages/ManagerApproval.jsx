@@ -25,8 +25,8 @@ export default function ManagerApproval() {
       .eq('status_manager', 'Pending')
       .order('created_at', { ascending: false });
       
-    const { data: lembur, error: err2 } = await supabase.from('lembur')
-      .select('*, users(nama, nip, bagian)')
+    const { data: lembur } = await supabase.from('lembur')
+      .select('*, users!lembur_requested_by_fkey(nama, nip, bagian)') // Atau sesuaikan nama foreign key di Supabase
       .eq('status_manager', 'Pending')
       .order('created_at', { ascending: false });
 
@@ -41,20 +41,29 @@ export default function ManagerApproval() {
   const handleAction = async (table, id, action) => {
     if (!confirm(`Yakin ingin ${action === 'Disetujui' ? 'menyetujui' : 'menolak'} pengajuan ini?`)) return;
 
-    // Update status_manager
-    const { error } = await supabase.from(table).update({ status_manager: action }).eq('id', id);
+    // Di dalam ManagerApproval.jsx
+
+  const handleAction = async (table, id, action) => {
+    if (!confirm(`Yakin ingin ${action === 'Disetujui' ? 'menyetujui' : 'menolak'} pengajuan ini?`)) return;
+
+    const { data: { session } } = await supabase.auth.getSession();
+
+    // Siapkan data update
+    const updateData = { status_manager: action };
+    
+    // Jika disetujui, catat ID Manager-nya
+    if (action === 'Disetujui') {
+      updateData.approved_by_manager = session.user.id;
+    }
+
+    const { error } = await supabase.from(table).update(updateData).eq('id', id);
 
     if (error) {
       showToast('Gagal: ' + error.message, 'error');
     } else {
-      showToast(`Pengajuan di-${action.toLowerCase()} oleh Manager!`, 'success');
-      
-      // Hapus data dari state lokal agar langsung hilang dari UI tanpa nunggu fetch ulang
+      showToast(`Pengajuan di-${action.toLowerCase()}!`, 'success');
       if (table === 'izin_cuti') setDataIzin(prev => prev.filter(item => item.id !== id));
       if (table === 'lembur') setDataLembur(prev => prev.filter(item => item.id !== id));
-      
-      // Trigger refresh data dari database untuk memastikan sinkronisasi
-      setRefreshTrigger(prev => prev + 1);
     }
   };
 

@@ -36,7 +36,7 @@ export default function Lembur() {
 
     const { data: { session } } = await supabase.auth.getSession();
     const { error } = await supabase.from('lembur').insert({
-      uid: session.user.id,
+      requested_by: session.user.id,
       tanggal,
       jam_mulai: jamMulai,
       jam_selesai: jamSelesai,
