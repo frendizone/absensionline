@@ -17,10 +17,15 @@ export default function AdminKaryawan() {
   // State Modal Detail Karyawan
   const [selectedKaryawan, setSelectedKaryawan] = useState(null);
 
-  // State Modal Tambah Karyawan
-  const [showModal, setShowModal] = useState(false);
+  // State Modal Form (Tambah/Edit)
+  const [showFormModal, setShowFormModal] = useState(false);
+  const [isEdit, setIsEdit] = useState(false);
   const [formLoading, setFormLoading] = useState(false);
-  const [formData, setFormData] = useState({ nip: '', nama: '', bagian: '', role: 'staff', password: '' });
+  const [formData, setFormData] = useState({ id: null, nip: '', nama: '', bagian: '', role: 'staff', password: '' });
+
+  // State Modal Kelola Divisi
+  const [showDivisiModal, setShowDivisiModal] = useState(false);
+  const [newDivisi, setNewDivisi] = useState('');
 
   useEffect(() => {
     fetchData();
@@ -39,44 +44,70 @@ export default function AdminKaryawan() {
     if (data) setDivisiList(data);
   };
 
+  // --- FITUR HAPUS KARYAWAN ---
   const handleDeleteKaryawan = async (userId, nama) => {
-    if (!confirm(`⚠️ PERINGATAN KERAS!\n\nApakah Anda yakin ingin MENGHAPUS karyawan ${nama} secara permanen?\nData absensi dan cuti mungkin akan ikut terhapus.`)) return;
-    
+    if (!confirm(`⚠️ PERINGATAN KERAS!\n\nApakah Anda yakin ingin MENGHAPUS karyawan ${nama} secara permanen?`)) return;
     const { error: dbError } = await supabase.from('users').delete().eq('id', userId);
-    
-    if (dbError) showToast('Gagal menghapus data: ' + dbError.message, 'error');
-    else { 
-      showToast(`Karyawan ${nama} berhasil dihapus!`, 'success'); 
-      fetchData(); 
-      if (selectedKaryawan?.id === userId) setSelectedKaryawan(null); // Tutup modal jika sedang dibuka
-    }
+    if (dbError) showToast('Gagal menghapus: ' + dbError.message, 'error');
+    else { showToast(`Karyawan ${nama} berhasil dihapus!`, 'success'); fetchData(); }
   };
 
-  const handleTambahKaryawan = async (e) => {
+  // --- FITUR TAMBAH/EDIT KARYAWAN ---
+  const handleOpenForm = (user = null) => {
+    if (user) {
+      setIsEdit(true);
+      setFormData({ id: user.id, nip: user.nip, nama: user.nama, bagian: user.bagian || '', role: user.role, password: '' });
+    } else {
+      setIsEdit(false);
+      setFormData({ id: null, nip: '', nama: '', bagian: divisiList[0]?.nama || '', role: 'staff', password: '' });
+    }
+    setShowFormModal(true);
+  };
+
+  const handleSaveKaryawan = async (e) => {
     e.preventDefault();
     if (!formData.nama || !formData.nip || !formData.bagian) return showToast('Lengkapi data wajib!', 'warning');
     setFormLoading(true);
 
-    if (!formData.password) { setFormLoading(false); return showToast('Password wajib diisi!', 'warning'); }
-    
-    const email = `${formData.nip.trim()}@agungtex.com`;
-    const { data: authData, error: authError } = await supabase.auth.signUp({ email, password: formData.password });
-    
-    if (authError) { showToast('Gagal buat akun: ' + authError.message, 'error'); setFormLoading(false); return; }
-    
-    if (authData.user) {
-      const { error: dbError } = await supabase.from('users').insert({
-        id: authData.user.id, nip: formData.nip, nama: formData.nama, bagian: formData.bagian, role: formData.role
-      });
-      if (dbError) showToast('Gagal simpan: ' + dbError.message, 'error');
-      else { 
-        showToast('Karyawan ditambahkan!', 'success'); 
-        setShowModal(false); 
-        setFormData({ nip: '', nama: '', bagian: '', role: 'staff', password: '' });
-        fetchData(); 
+    if (isEdit) {
+      // Proses Edit
+      const { error } = await supabase.from('users').update({
+        nama: formData.nama, nip: formData.nip, bagian: formData.bagian, role: formData.role
+      }).eq('id', formData.id);
+      if (error) showToast('Gagal update: ' + error.message, 'error');
+      else { showToast('Data diperbarui!', 'success'); setShowFormModal(false); fetchData(); }
+    } else {
+      // Proses Tambah Baru
+      if (!formData.password) { setFormLoading(false); return showToast('Password wajib diisi!', 'warning'); }
+      const email = `${formData.nip.trim()}@agungtex.com`;
+      const { data: authData, error: authError } = await supabase.auth.signUp({ email, password: formData.password });
+      if (authError) { showToast('Gagal buat akun: ' + authError.message, 'error'); setFormLoading(false); return; }
+      
+      if (authData.user) {
+        const { error: dbError } = await supabase.from('users').insert({
+          id: authData.user.id, nip: formData.nip, nama: formData.nama, bagian: formData.bagian, role: formData.role
+        });
+        if (dbError) showToast('Gagal simpan: ' + dbError.message, 'error');
+        else { showToast('Karyawan ditambahkan!', 'success'); setShowFormModal(false); fetchData(); }
       }
     }
     setFormLoading(false);
+  };
+
+  // --- FITUR KELOLA DIVISI ---
+  const handleAddDivisi = async (e) => {
+    e.preventDefault();
+    if (!newDivisi.trim()) return;
+    const { error } = await supabase.from('divisi').insert({ nama: newDivisi.trim() });
+    if (error) showToast('Gagal menambah divisi: ' + error.message, 'error');
+    else { showToast('Divisi berhasil ditambahkan!', 'success'); setNewDivisi(''); fetchDivisi(); }
+  };
+
+  const handleDeleteDivisi = async (id, nama) => {
+    if (!confirm(`Hapus divisi "${nama}"? Pastikan tidak ada karyawan di divisi ini.`)) return;
+    const { error } = await supabase.from('divisi').delete().eq('id', id);
+    if (error) showToast('Gagal menghapus: ' + error.message, 'error');
+    else { showToast('Divisi dihapus!', 'success'); fetchDivisi(); }
   };
 
   const filteredKaryawan = useMemo(() => {
@@ -96,9 +127,12 @@ export default function AdminKaryawan() {
         <button onClick={() => navigate('/dashboard')} style={{ background: 'rgba(255,255,255,0.2)', border: 'none', color: 'white', width: '36px', height: '36px', borderRadius: '10px', cursor: 'pointer', fontSize: '16px' }}>←</button>
         <div style={{ flex: 1 }}>
           <h1 style={{ fontSize: '18px', fontWeight: '900', margin: 0 }}>Data Karyawan</h1>
-          <p style={{ fontSize: '12px', opacity: 0.8, margin: '2px 0 0 0' }}>Total {dataKaryawan.length} karyawan</p>
+          <p style={{ fontSize: '12px', opacity: 0.8, margin: '2px 0 0 0' }}>Total {dataKaryawan.length} orang</p>
         </div>
-        <button onClick={() => setShowModal(true)} style={{ background: '#10b981', border: 'none', color: 'white', padding: '8px 12px', borderRadius: '8px', fontWeight: 'bold', cursor: 'pointer', fontSize: '12px' }}>+ Karyawan</button>
+        <div style={{ display: 'flex', gap: '6px' }}>
+          <button onClick={() => setShowDivisiModal(true)} style={{ background: 'rgba(255,255,255,0.2)', border: 'none', color: 'white', padding: '8px 10px', borderRadius: '8px', fontWeight: 'bold', cursor: 'pointer', fontSize: '11px' }}>⚙️ Divisi</button>
+          <button onClick={() => handleOpenForm()} style={{ background: '#10b981', border: 'none', color: 'white', padding: '8px 10px', borderRadius: '8px', fontWeight: 'bold', cursor: 'pointer', fontSize: '11px' }}>+ Karyawan</button>
+        </div>
       </div>
 
       <div style={{ padding: '20px' }}>
@@ -122,24 +156,21 @@ export default function AdminKaryawan() {
               <div key={i} style={{ background: 'white', padding: '14px 16px', borderRadius: '14px', boxShadow: '0 2px 8px rgba(0,0,0,0.04)', display: 'flex', alignItems: 'center', gap: '12px' }}>
                 
                 {/* Avatar */}
-                <div style={{ width: '42px', height: '42px', borderRadius: '12px', background: 'linear-gradient(135deg, #3b82f6, #1e40af)', display: 'flex', justifyContent: 'center', alignItems: 'center', color: 'white', fontWeight: '800', fontSize: '16px', flexShrink: 0 }}>
+                <div onClick={() => setSelectedKaryawan(u)} style={{ cursor: 'pointer', width: '42px', height: '42px', borderRadius: '12px', background: 'linear-gradient(135deg, #3b82f6, #1e40af)', display: 'flex', justifyContent: 'center', alignItems: 'center', color: 'white', fontWeight: '800', fontSize: '16px', flexShrink: 0 }}>
                   {u.nama?.charAt(0).toUpperCase()}
                 </div>
                 
-                {/* Info Karyawan (Bisa diklik untuk detail) */}
+                {/* Info Karyawan */}
                 <div onClick={() => setSelectedKaryawan(u)} style={{ flex: 1, minWidth: 0, cursor: 'pointer' }}>
                   <div style={{ fontWeight: '700', fontSize: '13px', color: '#1e293b' }}>{u.nama}</div>
                   <div style={{ fontSize: '11px', color: '#64748b', marginTop: '2px' }}>{u.nip} · {u.bagian || 'Umum'} · <span style={{ textTransform: 'capitalize' }}>{u.role}</span></div>
                 </div>
                 
-                {/* HANYA TOMBOL HAPUS */}
+                {/* Tombol Aksi (Edit & Hapus) */}
                 <div style={{ display: 'flex', alignItems: 'center', gap: '4px', flexShrink: 0 }}>
-                  {u.role !== 'admin' ? (
-                    <button onClick={() => handleDeleteKaryawan(u.id, u.nama)} style={{ background: '#fef2f2', border: 'none', color: '#ef4444', padding: '8px', borderRadius: '8px', fontSize: '14px', cursor: 'pointer' }} title="Hapus Karyawan">
-                      🗑️
-                    </button>
-                  ) : (
-                    <span style={{ fontSize: '10px', color: '#94a3b8', fontStyle: 'italic', paddingRight: '8px' }}>Admin</span>
+                  <button onClick={() => handleOpenForm(u)} style={{ background: '#eff6ff', border: 'none', color: '#2563eb', padding: '6px', borderRadius: '8px', fontSize: '12px', cursor: 'pointer' }} title="Edit Karyawan">✏️</button>
+                  {u.role !== 'admin' && (
+                    <button onClick={() => handleDeleteKaryawan(u.id, u.nama)} style={{ background: '#fef2f2', border: 'none', color: '#ef4444', padding: '6px', borderRadius: '8px', fontSize: '12px', cursor: 'pointer' }} title="Hapus Karyawan">🗑️</button>
                   )}
                 </div>
               </div>
@@ -175,35 +206,50 @@ export default function AdminKaryawan() {
                 <span style={{ fontWeight: '700', color: '#1e293b', textTransform: 'capitalize' }}>{selectedKaryawan.role}</span>
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '13px' }}>
-                <span style={{ color: '#64748b' }}>Status Akun</span>
+                <span style={{ color: '#64748b' }}>Status Device</span>
                 <span style={{ fontWeight: '700', color: selectedKaryawan.device_id ? '#10b981' : '#ef4444' }}>
                   {selectedKaryawan.device_id ? '🔒 Terkunci (HP)' : '🔓 Belum Login'}
                 </span>
               </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '13px' }}>
-                <span style={{ color: '#64748b' }}>Default Shift</span>
-                <span style={{ fontWeight: '700', color: '#1e293b' }}>{selectedKaryawan.default_shift_id ? 'Sudah diatur' : 'Belum diatur'}</span>
-              </div>
             </div>
 
-            <div style={{ display: 'flex', gap: '10px' }}>
-              <button onClick={() => navigate('/admin/pengguna')} style={{ flex: 1, padding: '12px', borderRadius: '10px', border: '1px solid #2563eb', background: 'white', color: '#2563eb', fontWeight: 'bold', fontSize: '12px', cursor: 'pointer' }}>
-                Ke Pengaturan Akun
-              </button>
-              <button onClick={() => setSelectedKaryawan(null)} style={{ flex: 1, padding: '12px', borderRadius: '10px', border: 'none', background: '#1e293b', color: 'white', fontWeight: 'bold', fontSize: '12px', cursor: 'pointer' }}>
-                Tutup
-              </button>
+            <button onClick={() => setSelectedKaryawan(null)} style={{ width: '100%', padding: '12px', borderRadius: '10px', border: 'none', background: '#1e293b', color: 'white', fontWeight: 'bold', fontSize: '12px', cursor: 'pointer' }}>Tutup</button>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL KELOLA DIVISI */}
+      {showDivisiModal && (
+        <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.5)', zIndex: 999, display: 'flex', justifyContent: 'center', alignItems: 'center', padding: '20px' }}>
+          <div style={{ background: 'white', width: '100%', maxWidth: '380px', borderRadius: '20px', padding: '24px', animation: 'slideUp 0.3s ease' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
+              <h2 style={{ fontSize: '18px', fontWeight: '900', color: '#1e293b', margin: 0 }}>Kelola Divisi</h2>
+              <button onClick={() => setShowDivisiModal(false)} style={{ background: 'none', border: 'none', fontSize: '18px', cursor: 'pointer', color: '#64748b' }}>✕</button>
+            </div>
+            
+            <form onSubmit={handleAddDivisi} style={{ display: 'flex', gap: '8px', marginBottom: '16px' }}>
+              <input type="text" value={newDivisi} onChange={(e) => setNewDivisi(e.target.value)} placeholder="Nama divisi baru..." style={{ flex: 1, padding: '10px', borderRadius: '8px', border: '1px solid #cbd5e1', outline: 'none' }} />
+              <button type="submit" style={{ background: '#10b981', border: 'none', color: 'white', padding: '0 16px', borderRadius: '8px', fontWeight: 'bold', cursor: 'pointer' }}>Tambah</button>
+            </form>
+
+            <div style={{ maxHeight: '250px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '6px' }}>
+              {divisiList.map((d) => (
+                <div key={d.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 12px', background: '#f8fafc', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
+                  <span style={{ fontSize: '13px', fontWeight: '600', color: '#334155' }}>{d.nama}</span>
+                  <button onClick={() => handleDeleteDivisi(d.id, d.nama)} style={{ background: 'none', border: 'none', color: '#ef4444', cursor: 'pointer', fontSize: '14px' }}>🗑️</button>
+                </div>
+              ))}
             </div>
           </div>
         </div>
       )}
 
-      {/* MODAL TAMBAH KARYAWAN */}
-      {showModal && (
+      {/* MODAL FORM TAMBAH/EDIT KARYAWAN */}
+      {showFormModal && (
         <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.5)', zIndex: 999, display: 'flex', justifyContent: 'center', alignItems: 'center', padding: '20px' }}>
           <div style={{ background: 'white', width: '100%', maxWidth: '380px', borderRadius: '20px', padding: '24px', animation: 'slideUp 0.3s ease' }}>
-            <h2 style={{ fontSize: '18px', fontWeight: '900', color: '#1e293b', margin: '0 0 20px 0' }}>Tambah Karyawan</h2>
-            <form onSubmit={handleTambahKaryawan} style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+            <h2 style={{ fontSize: '18px', fontWeight: '900', color: '#1e293b', margin: '0 0 20px 0' }}>{isEdit ? 'Edit Karyawan' : 'Tambah Karyawan'}</h2>
+            <form onSubmit={handleSaveKaryawan} style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
               <div>
                 <label style={{ fontSize: '12px', fontWeight: '600', color: '#475569' }}>NIP</label>
                 <input type="text" value={formData.nip} onChange={(e) => setFormData({...formData, nip: e.target.value})} placeholder="Contoh: 2024001" style={{ width: '100%', padding: '10px', borderRadius: '8px', border: '1px solid #cbd5e1', marginTop: '4px' }} required />
@@ -228,12 +274,14 @@ export default function AdminKaryawan() {
                   <option value="admin">Admin</option>
                 </select>
               </div>
-              <div>
-                <label style={{ fontSize: '12px', fontWeight: '600', color: '#475569' }}>Password Akun</label>
-                <input type="password" value={formData.password} onChange={(e) => setFormData({...formData, password: e.target.value})} placeholder="Minimal 6 karakter" style={{ width: '100%', padding: '10px', borderRadius: '8px', border: '1px solid #cbd5e1', marginTop: '4px' }} required />
-              </div>
+              {!isEdit && (
+                <div>
+                  <label style={{ fontSize: '12px', fontWeight: '600', color: '#475569' }}>Password Akun</label>
+                  <input type="password" value={formData.password} onChange={(e) => setFormData({...formData, password: e.target.value})} placeholder="Minimal 6 karakter" style={{ width: '100%', padding: '10px', borderRadius: '8px', border: '1px solid #cbd5e1', marginTop: '4px' }} required />
+                </div>
+              )}
               <div style={{ display: 'flex', gap: '10px', marginTop: '10px' }}>
-                <button type="button" onClick={() => setShowModal(false)} style={{ flex: 1, padding: '12px', borderRadius: '10px', border: '1px solid #cbd5e1', background: 'white', color: '#64748b', fontWeight: 'bold', cursor: 'pointer' }}>Batal</button>
+                <button type="button" onClick={() => setShowFormModal(false)} style={{ flex: 1, padding: '12px', borderRadius: '10px', border: '1px solid #cbd5e1', background: 'white', color: '#64748b', fontWeight: 'bold', cursor: 'pointer' }}>Batal</button>
                 <button type="submit" disabled={formLoading} style={{ flex: 1, padding: '12px', borderRadius: '10px', border: 'none', background: '#2563eb', color: 'white', fontWeight: 'bold', cursor: formLoading ? 'not-allowed' : 'pointer' }}>{formLoading ? 'Menyimpan...' : 'Simpan'}</button>
               </div>
             </form>
