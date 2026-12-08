@@ -21,6 +21,10 @@ export default function Dashboard() {
 
   // State Statistik Admin
   const [adminStats, setAdminStats] = useState({ totalKaryawan: 0, hadirHariIni: 0, terlambat: 0, locked: 0, pendingApproval: 0 });
+  
+  // State Detail List Admin (Modal)
+  const [detailList, setDetailList] = useState({ title: '', data: [], type: '' });
+  const [showDetailModal, setShowDetailModal] = useState(false);
 
   useEffect(() => {
     const timer = setInterval(() => setWaktu(new Date()), 1000);
@@ -44,7 +48,7 @@ export default function Dashboard() {
       if (!profile) return;
       setUser(profile);
 
-      // 2. Jika Karyawan / HR (Non-Admin), ambil data absensi pribadi
+      // 2. Jika Karyawan / HR (Non-Admin)
       if (profile.role !== 'admin') {
         const today = new Date(); today.setHours(0, 0, 0, 0);
         const { data: absen } = await supabase.from('absensi')
@@ -67,7 +71,7 @@ export default function Dashboard() {
         const uniqDays = new Set((monthly || []).map(m => new Date(m.waktu).toDateString()));
         setTotalHadir(uniqDays.size);
       } 
-      // 3. Jika Admin, ambil data statistik keseluruhan & Pending Approval
+      // 3. Jika Admin
       else {
         const todayStr = new Date().toISOString().split('T')[0];
         
@@ -82,7 +86,7 @@ export default function Dashboard() {
         // Data Terkunci
         const { count: countLocked } = await supabase.from('users').select('*', { count: 'exact', head: true }).not('device_id', 'is', null);
 
-        // Data Pending Approval (Izin + Lembur)
+        // Pending Approval (Izin + Lembur)
         const { count: countIzin } = await supabase.from('izin_cuti').select('*', { count: 'exact', head: true }).eq('status', 'Pending');
         const { count: countLembur } = await supabase.from('lembur').select('*', { count: 'exact', head: true }).eq('status', 'Pending');
 
@@ -112,6 +116,29 @@ export default function Dashboard() {
     if (!confirm('Yakin ingin keluar?')) return;
     await supabase.auth.signOut();
     navigate('/');
+  };
+
+  // --- FUNGSI KLIK CARD STATISTIK ADMIN ---
+  const handleDetailClick = async (type) => {
+    if (type === 'approval') {
+      const { data: izin } = await supabase.from('izin_cuti').select('*, users(nama, nip)').eq('status', 'Pending');
+      const { data: lembur } = await supabase.from('lembur').select('*, users(nama, nip)').eq('status', 'Pending');
+      
+      const combined = [
+        ...(izin || []).map(i => ({ ...i, tipe_pengajuan: 'Izin/Cuti', detail: `${i.jenis} (${i.tanggal_mulai} s/d ${i.tanggal_selesai})` })),
+        ...(lembur || []).map(l => ({ ...l, tipe_pengajuan: 'Lembur', detail: `${l.tanggal} (${l.jam_mulai.substring(0,5)}-${l.jam_selesai.substring(0,5)})` }))
+      ];
+      setDetailList({ title: 'Menunggu Approval', data: combined, type: 'approval' });
+    } else if (type === 'terlambat') {
+      const todayStr = new Date().toISOString().split('T')[0];
+      const { data: absensi } = await supabase.from('absensi')
+        .select('*, users(nama, nip, bagian)')
+        .gte('waktu', `${todayStr}T00:00:00.000Z`)
+        .eq('status_masuk', 'Terlambat');
+      
+      setDetailList({ title: 'Karyawan Terlambat Hari Ini', data: absensi || [], type: 'terlambat' });
+    }
+    setShowDetailModal(true);
   };
 
   // --- LOGIKA WAKTU & SAPAAN ---
@@ -144,15 +171,12 @@ export default function Dashboard() {
   const statusText = statusAbsen.in && statusAbsen.out ? 'Selesai' : statusAbsen.in ? 'Bekerja' : 'Belum Absen';
   const statusColor = statusAbsen.in && statusAbsen.out ? '#10b981' : statusAbsen.in ? '#f59e0b' : '#ef4444';
 
-  // ==========================================
-  // KONFIGURASI MENU BERDASARKAN ROLE
-  // ==========================================
   const getMenusForRole = () => {
     if (isAdmin) {
       return [
         { icon: "📋", label: "Rekap", onClick: () => navigate('/admin/rekap') },
         { icon: "👥", label: "Karyawan", onClick: () => navigate('/admin/karyawan') },
-        { icon: "🔐", label: "Pengguna", onClick: () => navigate('/admin/pengguna') }, // <-- MENU BARU
+        { icon: "🔐", label: "Pengguna", onClick: () => navigate('/admin/pengguna') }, 
         { icon: "✅", label: "Approval", onClick: () => navigate('/admin/approval') },
         { icon: "🗓️", label: "Jadwal", onClick: () => navigate('/admin/shift') },
       ];
@@ -162,16 +186,15 @@ export default function Dashboard() {
       return [
         { icon: "⏱️", label: "Absensi", onClick: () => navigate('/attendance') },
         { icon: "📅", label: "Jadwal", onClick: () => navigate('/jadwal') },
-        { icon: "✈️", label: "Izin/Cuti", onClick: () => navigate('/izin-cuti') },
+        { icon: "📝", label: "Izin/Cuti", onClick: () => navigate('/izin-cuti') },
         { icon: "🕒", label: "Lembur", onClick: () => navigate('/lembur') },
       ];
     }
 
-    // Default Staff
     return [
       { icon: "⏱️", label: "Absensi", onClick: () => navigate('/attendance') },
       { icon: "📅", label: "Jadwal", onClick: () => navigate('/jadwal') },
-      { icon: "✈️", label: "Izin/Cuti", onClick: () => navigate('/izin-cuti') },
+      { icon: "📝", label: "Izin/Cuti", onClick: () => navigate('/izin-cuti') },
       { icon: "🕒", label: "Lembur", onClick: () => navigate('/lembur') },
     ];
   };
@@ -185,7 +208,7 @@ export default function Dashboard() {
     }}>
       <ToastContainer toasts={toasts} />
 
-      {/* HEADER DINAMIS */}
+      {/* HEADER */}
       <div style={{
         background: headerGradient,
         padding: '24px 20px 50px 20px',
@@ -247,24 +270,22 @@ export default function Dashboard() {
         </div>
       </div>
 
-      {/* ========================================== */}
-      {/* STATISTIK DINAMIS                          */}
-      {/* ========================================== */}
+      {/* STATISTIK DINAMIS */}
       <div style={{ padding: '0 20px', marginBottom: '20px' }}>
         {loading ? (
           <div style={{ display: 'flex', gap: '10px' }}>
             <SkeletonStat isDark={isDark} /><SkeletonStat isDark={isDark} /><SkeletonStat isDark={isDark} />
           </div>
         ) : isAdmin ? (
-          // STATISTIK ADMIN (Termasuk Pending Approval)
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '10px' }}>
-            <MiniStat label="Total Karyawan" value={adminStats.totalKaryawan} icon="👥" color="#3b82f6" bgCard={bgCard} />
-            <MiniStat label="Hadir Hari Ini" value={adminStats.hadirHariIni} icon="✅" color="#10b981" bgCard={bgCard} />
-            <MiniStat label="Menunggu Approval" value={adminStats.pendingApproval} icon="⏳" color="#f59e0b" bgCard={bgCard} />
-            <MiniStat label="Terlambat" value={adminStats.terlambat} icon="⏰" color="#ef4444" bgCard={bgCard} />
+            <MiniStat label="Total Karyawan" value={adminStats.totalKaryawan} icon="👥" color="#3b82f6" bgCard={bgCard} onClick={() => navigate('/admin/karyawan')} />
+            <MiniStat label="Hadir Hari Ini" value={adminStats.hadirHariIni} icon="✅" color="#10b981" bgCard={bgCard} onClick={() => navigate('/admin/rekap')} />
+            {/* CARD INTERAKTIF: Approval */}
+            <MiniStat label="Menunggu Approval" value={adminStats.pendingApproval} icon="⏳" color="#f59e0b" bgCard={bgCard} onClick={() => handleDetailClick('approval')} isClickable={true} />
+            {/* CARD INTERAKTIF: Terlambat */}
+            <MiniStat label="Terlambat" value={adminStats.terlambat} icon="⏰" color="#ef4444" bgCard={bgCard} onClick={() => handleDetailClick('terlambat')} isClickable={true} />
           </div>
         ) : (
-          // STATISTIK KARYAWAN
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '10px' }}>
             <StatCard label="Hadir Bulan Ini" value={totalHadir} unit="hari" color="#3b82f6" isDark={isDark} />
             <StatCard label="Jam Masuk" value={jamMasuk ? new Date(jamMasuk).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) : '-'} unit="" color="#10b981" isDark={isDark} />
@@ -341,6 +362,57 @@ export default function Dashboard() {
       </div>
 
       <BottomNav isDark={isDark} />
+
+      {/* MODAL DETAIL LIST (APPROVAL & TERLAMBAT) */}
+      {showDetailModal && (
+        <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.5)', zIndex: 999, display: 'flex', justifyContent: 'center', alignItems: 'center', padding: '20px' }}>
+          <div style={{ background: bgCard, width: '100%', maxWidth: '380px', borderRadius: '20px', display: 'flex', flexDirection: 'column', maxHeight: '80vh', animation: 'slideUp 0.3s ease', border: `1px solid ${borderColor}` }}>
+            
+            <div style={{ padding: '20px', borderBottom: `1px solid ${borderColor}`, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <h2 style={{ fontSize: '16px', fontWeight: '900', color: textMain, margin: 0 }}>
+                {detailList.title}
+              </h2>
+              <button onClick={() => setShowDetailModal(false)} style={{ background: 'none', border: 'none', fontSize: '20px', cursor: 'pointer', color: textMuted }}>✕</button>
+            </div>
+
+            <div style={{ padding: '20px', overflowY: 'auto', flex: 1 }}>
+              {detailList.data.length === 0 ? (
+                <div style={{ textAlign: 'center', color: textMuted, fontSize: '13px', padding: '20px 0' }}>
+                  Tidak ada data untuk ditampilkan.
+                </div>
+              ) : (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                  {detailList.type === 'approval' && detailList.data.map((item, i) => (
+                    <div key={i} style={{ padding: '12px', background: isDark ? '#1e293b' : '#f8fafc', borderRadius: '10px', border: `1px solid ${borderColor}` }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '4px' }}>
+                        <span style={{ fontSize: '13px', fontWeight: '700', color: textMain }}>{item.users?.nama}</span>
+                        <span style={{ fontSize: '10px', background: '#fef3c7', color: '#92400e', padding: '2px 6px', borderRadius: '4px', fontWeight: '700' }}>{item.tipe_pengajuan}</span>
+                      </div>
+                      <div style={{ fontSize: '11px', color: textMuted }}>{item.users?.nip} · {item.detail}</div>
+                    </div>
+                  ))}
+
+                  {detailList.type === 'terlambat' && detailList.data.map((item, i) => (
+                    <div key={i} style={{ padding: '12px', background: isDark ? '#1e293b' : '#f8fafc', borderRadius: '10px', border: `1px solid ${borderColor}` }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '4px' }}>
+                        <span style={{ fontSize: '13px', fontWeight: '700', color: textMain }}>{item.users?.nama}</span>
+                        <span style={{ fontSize: '10px', color: '#ef4444', fontWeight: '700' }}>Terlambat</span>
+                      </div>
+                      <div style={{ fontSize: '11px', color: textMuted }}>{item.users?.nip} · {item.users?.bagian} · Masuk: {new Date(item.waktu).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })}</div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div style={{ padding: '16px 20px', borderTop: `1px solid ${borderColor}` }}>
+              <button onClick={() => setShowDetailModal(false)} style={{ width: '100%', padding: '12px', borderRadius: '10px', border: 'none', background: '#1e293b', color: 'white', fontWeight: 'bold', fontSize: '13px', cursor: 'pointer' }}>
+                Tutup
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -362,12 +434,21 @@ function StatCard({ label, value, unit, color, isDark }) {
   );
 }
 
-function MiniStat({ label, value, icon, color, bgCard }) {
+function MiniStat({ label, value, icon, color, bgCard, onClick, isClickable }) {
   return (
-    <div style={{
-      background: bgCard, padding: '14px', borderRadius: '14px',
-      boxShadow: '0 2px 8px rgba(0,0,0,0.04)'
-    }}>
+    <div 
+      onClick={onClick}
+      style={{
+        background: bgCard, padding: '14px', borderRadius: '14px',
+        boxShadow: '0 2px 8px rgba(0,0,0,0.04)',
+        cursor: onClick ? 'pointer' : 'default',
+        transition: 'transform 0.1s',
+        border: isClickable ? `1px solid ${color}40` : 'none'
+      }}
+      onMouseDown={(e) => isClickable && (e.currentTarget.style.transform = 'scale(0.97)')}
+      onMouseUp={(e) => isClickable && (e.currentTarget.style.transform = 'scale(1)')}
+      onMouseLeave={(e) => isClickable && (e.currentTarget.style.transform = 'scale(1)')}
+    >
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
         <span style={{ fontSize: '16px' }}>{icon}</span>
         <span style={{ fontSize: '20px', fontWeight: '900', color }}>{value}</span>
