@@ -19,6 +19,9 @@ export default function Dashboard() {
   const [jamPulang, setJamPulang] = useState(null);
   const [totalHadir, setTotalHadir] = useState(0);
 
+  // State Notifikasi SPL
+  const [splList, setSplList] = useState([]);
+
   // State Statistik Admin/Manager/HRD
   const [stats, setStats] = useState({ 
     totalKaryawan: 0, 
@@ -54,7 +57,7 @@ export default function Dashboard() {
       if (!profile) return;
       setUser(profile);
 
-      // 2. Data Karyawan / HR / Manager (Absensi Pribadi)
+      // 2. Data Karyawan / HR / Manager (Absensi Pribadi & SPL)
       if (profile.role !== 'admin') {
         const today = new Date(); today.setHours(0, 0, 0, 0);
         const { data: absen } = await supabase.from('absensi')
@@ -76,6 +79,20 @@ export default function Dashboard() {
           .gte('waktu', startMonth.toISOString());
         const uniqDays = new Set((monthly || []).map(m => new Date(m.waktu).toDateString()));
         setTotalHadir(uniqDays.size);
+
+        // --- PENGAMBILAN DATA SPL UNTUK KARYAWAN ---
+        const { data: mySPL } = await supabase.from('spl_karyawan')
+          .select('spl_id, spl(*, users!spl_created_by_fkey(nama))')
+          .eq('uid', session.user.id);
+
+        if (mySPL) {
+          // Filter yang status_hrd-nya sudah 'Disetujui'
+          const activeSPL = mySPL
+            .map(item => item.spl)
+            .filter(spl => spl && spl.status_hrd === 'Disetujui');
+          
+          setSplList(activeSPL);
+        }
       } 
 
       // 3. Data Khusus Admin
@@ -88,8 +105,10 @@ export default function Dashboard() {
           .gte('waktu', `${todayStr}T00:00:00.000Z`);
         
         const { count: countLocked } = await supabase.from('users').select('*', { count: 'exact', head: true }).not('device_id', 'is', null);
+        
+        // Pending Approval Admin (Izin & Lembur manual)
         const { count: countIzin } = await supabase.from('izin_cuti').select('*', { count: 'exact', head: true }).eq('status', 'Pending');
-        const { count: countLembur } = await supabase.from('lembur').select('*', { count: 'exact', head: true }).eq('status', 'Pending');
+        const { count: countLembur } = await supabase.from('lembur').select('*', { count: 'exact', head: true }).eq('status_manager', 'Pending');
 
         const hadirSet = new Set();
         let terlambat = 0;
@@ -109,17 +128,16 @@ export default function Dashboard() {
         }));
       }
 
-            // 4. Data Khusus Manager (Pending Manager)
+      // 4. Data Khusus Manager (Pending Manager)
       if (profile.role === 'manager') {
-        // Hitung HANYA berdasarkan status_manager (sama persis seperti di halaman Approval)
         const { count: countIzin } = await supabase.from('izin_cuti')
           .select('*', { count: 'exact', head: true })
-          .eq('approver_id', session.user.id) // Pastikan yang di-assign ke manager ini
+          .eq('approver_id', session.user.id)
           .eq('status_manager', 'Pending');
           
-        const { count: countLembur } = await supabase.from('lembur')
+        const { count: countLembur } = await supabase.from('spl')
           .select('*', { count: 'exact', head: true })
-          .eq('approver_id', session.user.id) // Pastikan yang di-assign ke manager ini
+          .eq('approver_id', session.user.id)
           .eq('status_manager', 'Pending');
 
         setStats(prev => ({ ...prev, pendingApproval: (countIzin || 0) + (countLembur || 0) }));
@@ -127,8 +145,16 @@ export default function Dashboard() {
 
       // 5. Data Khusus HRD (Pending HRD)
       if (profile.role === 'hr') {
-        const { count: countIzin } = await supabase.from('izin_cuti').select('*', { count: 'exact', head: true }).eq('status_manager', 'Disetujui').eq('status_hrd', 'Pending');
-        const { count: countLembur } = await supabase.from('lembur').select('*', { count: 'exact', head: true }).eq('status_manager', 'Disetujui').eq('status_hrd', 'Pending');
+        const { count: countIzin } = await supabase.from('izin_cuti')
+          .select('*', { count: 'exact', head: true })
+          .eq('status_manager', 'Disetujui')
+          .eq('status_hrd', 'Pending');
+          
+        const { count: countLembur } = await supabase.from('spl')
+          .select('*', { count: 'exact', head: true })
+          .eq('status_manager', 'Disetujui')
+          .eq('status_hrd', 'Pending');
+
         setStats(prev => ({ ...prev, pendingApproval: (countIzin || 0) + (countLembur || 0) }));
       }
 
@@ -141,29 +167,6 @@ export default function Dashboard() {
     if (!confirm('Yakin ingin keluar?')) return;
     await supabase.auth.signOut();
     navigate('/');
-  };
-
-  // --- FUNGSI KLIK CARD STATISTIK ADMIN ---
-  const handleDetailClick = async (type) => {
-    if (type === 'approval') {
-      const { data: izin } = await supabase.from('izin_cuti').select('*, users(nama, nip)').eq('status', 'Pending');
-      const { data: lembur } = await supabase.from('lembur').select('*, users(nama, nip)').eq('status', 'Pending');
-      
-      const combined = [
-        ...(izin || []).map(i => ({ ...i, tipe_pengajuan: 'Izin/Cuti', detail: `${i.jenis} (${i.tanggal_mulai} s/d ${i.tanggal_selesai})` })),
-        ...(lembur || []).map(l => ({ ...l, tipe_pengajuan: 'Lembur', detail: `${l.tanggal} (${l.jam_mulai.substring(0,5)}-${l.jam_selesai.substring(0,5)})` }))
-      ];
-      setDetailList({ title: 'Menunggu Approval', data: combined, type: 'approval' });
-    } else if (type === 'terlambat') {
-      const todayStr = new Date().toISOString().split('T')[0];
-      const { data: absensi } = await supabase.from('absensi')
-        .select('*, users(nama, nip, bagian)')
-        .gte('waktu', `${todayStr}T00:00:00.000Z`)
-        .eq('status_masuk', 'Terlambat');
-      
-      setDetailList({ title: 'Karyawan Terlambat Hari Ini', data: absensi || [], type: 'terlambat' });
-    }
-    setShowDetailModal(true);
   };
 
   // --- LOGIKA WAKTU & SAPAAN ---
@@ -180,15 +183,14 @@ export default function Dashboard() {
   const isAdmin = user.role === 'admin';
   const isManager = user.role === 'manager';
   const isHR = user.role === 'hr';
-  const isStaff = !isAdmin && !isManager && !isHR;
   
   const headerGradient = isAdmin 
     ? 'linear-gradient(135deg, #0f2b5b 0%, #1e4a9e 100%)' 
     : isManager 
-      ? 'linear-gradient(135deg, #065f46 0%, #10b981 100%)' // Hijau untuk Manager
+      ? 'linear-gradient(135deg, #065f46 0%, #10b981 100%)' 
       : isHR
-        ? 'linear-gradient(135deg, #1e3a8a 0%, #3b82f6 100%)' // Biru untuk HRD
-        : 'linear-gradient(135deg, #1e3a8a 0%, #3b82f6 100%)'; // Biru untuk Staff
+        ? 'linear-gradient(135deg, #1e3a8a 0%, #3b82f6 100%)' 
+        : 'linear-gradient(135deg, #1e3a8a 0%, #3b82f6 100%)'; 
 
   const bgApp = isDark ? '#0f172a' : '#f8fafc';
   const bgCard = isDark ? '#1e293b' : '#ffffff';
@@ -206,9 +208,8 @@ export default function Dashboard() {
       return [
         { icon: "📋", label: "Rekap", onClick: () => navigate('/admin/rekap') },
         { icon: "👥", label: "Karyawan", onClick: () => navigate('/admin/karyawan') },
+        { icon: "📝", label: "Buat SPL", onClick: () => navigate('/admin/buat-spl') }, // MENU BARU
         { icon: "🔐", label: "Pengguna", onClick: () => navigate('/admin/pengguna') }, 
-        { icon: "✅", label: "Approval", onClick: () => navigate('/admin/approval') },
-        { icon: "🗓️", label: "Jadwal", onClick: () => navigate('/admin/shift') },
       ];
     }
     
@@ -234,7 +235,7 @@ export default function Dashboard() {
     return [
       { icon: "⏱️", label: "Absensi", onClick: () => navigate('/attendance') },
       { icon: "📅", label: "Jadwal", onClick: () => navigate('/jadwal') },
-      { icon: "📝", label: "Izin/Cuti", onClick: () => navigate('/izin-cuti') }, // Icon diganti jadi surat
+      { icon: "📝", label: "Izin/Cuti", onClick: () => navigate('/izin-cuti') },
       { icon: "🕒", label: "Lembur", onClick: () => navigate('/lembur') },
     ];
   };
@@ -320,7 +321,7 @@ export default function Dashboard() {
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '10px' }}>
             <MiniStat label="Total Karyawan" value={stats.totalKaryawan} icon="👥" color="#3b82f6" bgCard={bgCard} onClick={() => navigate('/admin/karyawan')} />
             <MiniStat label="Hadir Hari Ini" value={stats.hadirHariIni} icon="✅" color="#10b981" bgCard={bgCard} onClick={() => navigate('/admin/rekap')} />
-            <MiniStat label="Menunggu Approval" value={stats.pendingApproval} icon="⏳" color="#f59e0b" bgCard={bgCard} onClick={() => handleDetailClick('approval')} isClickable={true} />
+            <MiniStat label="Menunggu Approval" value={stats.pendingApproval} icon="⏳" color="#f59e0b" bgCard={bgCard} />
             <MiniStat label="Terlambat" value={stats.terlambat} icon="⏰" color="#ef4444" bgCard={bgCard} onClick={() => handleDetailClick('terlambat')} isClickable={true} />
           </div>
         ) : (isManager || isHR) ? (
@@ -381,6 +382,36 @@ export default function Dashboard() {
             </div>
             <span style={{ fontSize: '28px' }}>→</span>
           </button>
+        </div>
+      )}
+
+      {/* --- TAMPILAN NOTIFIKASI SPL (SURAT PERINTAH LEMBUR) --- */}
+      {splList.length > 0 && (
+        <div style={{ padding: '0 20px', marginBottom: '20px' }}>
+          <h3 style={{ fontSize: '14px', fontWeight: '700', color: textMain, margin: '0 0 12px 0' }}>Surat Perintah Lembur</h3>
+          {splList.map((spl, idx) => (
+            <div key={idx} style={{ 
+              background: '#fffbeb', border: '1px solid #fde68a', padding: '16px', 
+              borderRadius: '16px', boxShadow: '0 2px 8px rgba(0,0,0,0.05)', marginBottom: '8px' 
+            }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '8px' }}>
+                <span style={{ fontSize: '13px', fontWeight: '800', color: '#92400e' }}>📝 SPL Lembur</span>
+                <span style={{ fontSize: '10px', background: '#fef3c7', color: '#b45309', padding: '2px 8px', borderRadius: '8px', fontWeight: '700' }}>Wajib Hadir</span>
+              </div>
+              <div style={{ fontSize: '12px', color: '#78350f', marginBottom: '4px' }}>
+                📅 {new Date(spl.tanggal).toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long' })}
+              </div>
+              <div style={{ fontSize: '12px', color: '#78350f', marginBottom: '4px' }}>
+                ⏰ Jam: {spl.jam_mulai.substring(0,5)} - {spl.jam_selesai.substring(0,5)}
+              </div>
+              <div style={{ fontSize: '12px', color: '#78350f', fontStyle: 'italic', marginBottom: '8px' }}>
+                "{spl.keterangan}"
+              </div>
+              <div style={{ fontSize: '11px', color: '#b45309', borderTop: '1px dashed #fcd34d', paddingTop: '8px' }}>
+                Dibuat oleh: <b>{spl.users?.nama}</b>
+              </div>
+            </div>
+          ))}
         </div>
       )}
 

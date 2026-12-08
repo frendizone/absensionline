@@ -33,6 +33,12 @@ export default function ManagerApproval() {
       .eq('status_manager', 'Pending')
       .order('created_at', { ascending: false });
 
+    const { data: spl } = await supabase.from('spl')
+    .select('*, users!spl_created_by_fkey(nama)') // Ambil nama pembuat SPL
+    .eq('approver_id', session.user.id)
+    .eq('status_manager', 'Pending');
+      
+
     if (izin) setDataIzin(izin);
     if (lembur) setDataLembur(lembur);
     setLoading(false);
@@ -58,6 +64,12 @@ export default function ManagerApproval() {
       if (table === 'izin_cuti') setDataIzin(prev => prev.filter(item => item.id !== id));
       if (table === 'lembur') setDataLembur(prev => prev.filter(item => item.id !== id));
     }
+
+    const { error } = await supabase.from('spl').update({ 
+    status_manager: action,
+    // approved_by_manager: session.user.id // (Opsional jika kolomnya ada)
+  }).eq('id', id);
+  
   };
 
   const renderCard = (item, type) => (

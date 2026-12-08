@@ -29,6 +29,11 @@ export default function HRDApproval() {
       .eq('status_hrd', 'Pending')
       .order('created_at', { ascending: false });
 
+    const { data: spl } = await supabase.from('spl')
+    .select('*, users!spl_created_by_fkey(nama)')
+    .eq('status_manager', 'Disetujui')
+    .eq('status_hrd', 'Pending');
+
     if (errIzin) console.log("Error Izin:", errIzin);
     if (errLembur) console.log("Error Lembur:", errLembur);
 
@@ -48,6 +53,11 @@ export default function HRDApproval() {
     if (action === 'Disetujui') {
       updateData.verified_by_hr = session.user.id;
     }
+
+    const { error } = await supabase.from('spl').update({ 
+    status_hrd: action,
+    // verified_by_hr: session.user.id // (Opsional)
+  }).eq('id', id);
 
     const { error } = await supabase.from(table).update(updateData).eq('id', id);
     
