@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '../lib/supabaseClient';
 import { useToast, ToastContainer } from '../components/Toast';
@@ -10,7 +10,6 @@ export default function IzinCuti() {
   const [loading, setLoading] = useState(true);
   const [showForm, setShowForm] = useState(false);
   
-  // State Manager
   const [managers, setManagers] = useState([]);
 
   // Form State
@@ -19,16 +18,29 @@ export default function IzinCuti() {
   const [tglSelesai, setTglSelesai] = useState('');
   const [alasan, setAlasan] = useState('');
   const [approverId, setApproverId] = useState('');
-  
-  // State Khusus File Upload
   const [fileSurat, setFileSurat] = useState(null);
-  
   const [submitLoading, setSubmitLoading] = useState(false);
 
   useEffect(() => {
     fetchRiwayat();
     fetchManagers();
   }, []);
+
+  // --- LOGIKA HITUNG DURASI HARI ---
+  const durasiHari = useMemo(() => {
+    if (!tglMulai || !tglSelesai) return 0;
+    
+    const start = new Date(tglMulai);
+    const end = new Date(tglSelesai);
+    
+    if (end < start) return 0; // Jika tanggal selesai lebih kecil dari mulai
+    
+    // Hitung selisih waktu dalam milidetik, lalu konversi ke hari
+    const diffTime = Math.abs(end - start);
+    const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24)) + 1; // +1 agar inklusif (termasuk hari pertama)
+    
+    return diffDays;
+  }, [tglMulai, tglSelesai]);
 
   const fetchManagers = async () => {
     const { data } = await supabase.from('users')
@@ -54,7 +66,6 @@ export default function IzinCuti() {
   const handleSubmit = async (e) => {
     e.preventDefault();
     
-    // Validasi
     if (!tglMulai || !tglSelesai || !alasan || !approverId) {
       return showToast('Lengkapi semua data termasuk Assign To!', 'warning');
     }
@@ -67,12 +78,10 @@ export default function IzinCuti() {
     
     let uploadedUrl = null;
 
-    // --- PROSES UPLOAD FILE (JIKA SAKIT) ---
     if (jenis === 'Sakit' && fileSurat) {
       const fileExt = fileSurat.name.split('.').pop();
       const fileName = `${session.user.id}-${Date.now()}.${fileExt}`;
       
-      // Upload ke bucket 'surat_dokter'
       const { error: uploadError } = await supabase.storage
         .from('surat_dokter')
         .upload(fileName, fileSurat);
@@ -83,7 +92,6 @@ export default function IzinCuti() {
         return;
       }
 
-      // Ambil URL publiknya
       const { data: publicUrlData } = supabase.storage
         .from('surat_dokter')
         .getPublicUrl(fileName);
@@ -91,7 +99,6 @@ export default function IzinCuti() {
       uploadedUrl = publicUrlData.publicUrl;
     }
 
-    // --- SIMPAN DATA KE DATABASE ---
     const { error } = await supabase.from('izin_cuti').insert({
       uid: session.user.id,
       jenis,
@@ -101,7 +108,7 @@ export default function IzinCuti() {
       approver_id: approverId,
       status_manager: 'Pending',
       status_hrd: 'Pending',
-      surat_dokter_url: uploadedUrl // Simpan URL file
+      surat_dokter_url: uploadedUrl
     });
 
     if (error) {
@@ -163,7 +170,7 @@ export default function IzinCuti() {
               </select>
             </div>
 
-            {/* 2. UPLOAD SURAT (HANYA MUNCUL JIKA SAKIT) */}
+            {/* 2. UPLOAD SURAT */}
             {jenis === 'Sakit' && (
               <div style={{ marginBottom: '12px', background: '#fef2f2', padding: '12px', borderRadius: '8px', border: '1px dashed #fca5a5' }}>
                 <label style={{ fontSize: '12px', fontWeight: '700', color: '#b91c1c', display: 'block', marginBottom: '4px' }}>
@@ -191,7 +198,7 @@ export default function IzinCuti() {
               </select>
             </div>
 
-            {/* 4. TANGGAL */}
+            {/* 4. TANGGAL & DURASI */}
             <div style={{ display: 'flex', gap: '10px', marginBottom: '12px' }}>
               <div style={{ flex: 1 }}>
                 <label style={{ fontSize: '12px', fontWeight: '600', color: '#475569', display: 'block', marginBottom: '4px' }}>Mulai</label>
@@ -199,9 +206,19 @@ export default function IzinCuti() {
               </div>
               <div style={{ flex: 1 }}>
                 <label style={{ fontSize: '12px', fontWeight: '600', color: '#475569', display: 'block', marginBottom: '4px' }}>Selesai</label>
-                <input type="date" value={tglSelesai} onChange={(e) => setTglSelesai(e.target.value)} style={{ width: '100%', padding: '10px', borderRadius: '8px', border: '1px solid #cbd5e1' }} required />
+                <input type="date" value={tglSelesai} onChange={(e) => setTglSelesai(e.target.value)} min={tglMulai} style={{ width: '100%', padding: '10px', borderRadius: '8px', border: '1px solid #cbd5e1' }} required />
               </div>
             </div>
+
+            {/* TAMPILAN DURASI HARI */}
+            {durasiHari > 0 && (
+              <div style={{ background: '#eff6ff', padding: '8px 12px', borderRadius: '8px', marginBottom: '16px', border: '1px solid #bfdbfe', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                <span style={{ fontSize: '16px' }}>📅</span>
+                <span style={{ fontSize: '12px', fontWeight: '600', color: '#1e40af' }}>
+                  Total Durasi: {durasiHari} Hari
+                </span>
+              </div>
+            )}
 
             {/* 5. ALASAN */}
             <div style={{ marginBottom: '16px' }}>
@@ -223,31 +240,34 @@ export default function IzinCuti() {
           <div style={{ textAlign: 'center', padding: '30px', background: 'white', borderRadius: '16px', color: '#94a3b8', fontSize: '13px' }}>Belum ada pengajuan.</div>
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                        {riwayat.map((r, i) => (
-              <div key={i} style={{ background: 'white', padding: '14px 16px', borderRadius: '14px', boxShadow: '0 2px 8px rgba(0,0,0,0.04)' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <div>
-                    <div style={{ fontSize: '13px', fontWeight: '700', color: '#1e293b' }}>{r.jenis}</div>
-                    <div style={{ fontSize: '11px', color: '#64748b', marginTop: '2px' }}>
-                      {new Date(r.tanggal_mulai).toLocaleDateString('id-ID', { day: 'numeric', month: 'short' })} - {new Date(r.tanggal_selesai).toLocaleDateString('id-ID', { day: 'numeric', month: 'short' })}
-                    </div>
-                  </div>
-                  {renderStatus(r)}
-                </div>
+            {riwayat.map((r, i) => {
+              // Hitung durasi di riwayat
+              const start = new Date(r.tanggal_mulai);
+              const end = new Date(r.tanggal_selesai);
+              const diffDays = Math.ceil(Math.abs(end - start) / (1000 * 60 * 60 * 24)) + 1;
 
-                {/* TAMPILKAN CATATAN DI SINI */}
-                {r.catatan_manager && (
-                  <div style={{ marginTop: '8px', paddingTop: '8px', borderTop: '1px dashed #e2e8f0', fontSize: '11px', color: '#475569' }}>
-                    💬 <b>Manager:</b> {r.catatan_manager}
+              return (
+                <div key={i} style={{ background: 'white', padding: '14px 16px', borderRadius: '14px', boxShadow: '0 2px 8px rgba(0,0,0,0.04)' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <div>
+                      <div style={{ fontSize: '13px', fontWeight: '700', color: '#1e293b' }}>
+                        {r.jenis} <span style={{ color: '#64748b', fontSize: '11px', fontWeight: '600' }}>({diffDays} Hari)</span>
+                      </div>
+                      <div style={{ fontSize: '11px', color: '#64748b', marginTop: '2px' }}>
+                        {new Date(r.tanggal_mulai).toLocaleDateString('id-ID', { day: 'numeric', month: 'short' })} - {new Date(r.tanggal_selesai).toLocaleDateString('id-ID', { day: 'numeric', month: 'short' })}
+                      </div>
+                    </div>
+                    {renderStatus(r)}
                   </div>
-                )}
-                {r.catatan_hrd && (
-                  <div style={{ marginTop: '4px', fontSize: '11px', color: '#475569' }}>
-                    💬 <b>HRD:</b> {r.catatan_hrd}
-                  </div>
-                )}
-              </div>
-            ))}
+                  
+                  {r.surat_dokter_url && (
+                    <a href={r.surat_dokter_url} target="_blank" rel="noreferrer" style={{ fontSize: '11px', color: '#2563eb', display: 'inline-block', marginTop: '6px', textDecoration: 'underline' }}>
+                      📄 Lihat Surat Dokter
+                    </a>
+                  )}
+                </div>
+              );
+            })}
           </div>
         )}
       </div>
