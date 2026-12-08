@@ -152,8 +152,9 @@ export default function Dashboard() {
       return [
         { icon: "📋", label: "Rekap", onClick: () => navigate('/admin/rekap') },
         { icon: "👥", label: "Karyawan", onClick: () => navigate('/admin/karyawan') },
+        { icon: "🔐", label: "Pengguna", onClick: () => navigate('/admin/pengguna') }, // <-- MENU BARU
         { icon: "✅", label: "Approval", onClick: () => navigate('/admin/approval') },
-        { icon: "🗓️", label: "Jadwal", onClick: () => navigate('/admin/shift') }, // Mengarah ke Pusat Manajemen Shift
+        { icon: "🗓️", label: "Jadwal", onClick: () => navigate('/admin/shift') },
       ];
     }
     

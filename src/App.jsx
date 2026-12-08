@@ -11,6 +11,7 @@ import AdminGroupShift from './pages/AdminGroupShift';
 import AdminMasterShift from './pages/AdminMasterShift';
 import AdminShiftScheduling from './pages/AdminShiftScheduling';
 import AdminFixedShift from './pages/AdminFixedShift';
+import AdminPengguna from './pages/AdminPengguna';
 import History from './pages/History';
 import Placeholder from './pages/Placeholder';
 import Jadwal from './pages/Jadwal';
@@ -35,6 +36,7 @@ export default function App() {
         <Route path="/admin/shift/master" element={<AdminMasterShift />} />
         <Route path="/admin/shift/scheduling" element={<AdminShiftScheduling />} />
         <Route path="/admin/shift/fixed" element={<AdminFixedShift />} />
+        <Route path="/admin/pengguna" element={<AdminPengguna />} />
           
         <Route path="/history" element={<History />} />
         
