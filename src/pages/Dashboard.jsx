@@ -163,6 +163,32 @@ export default function Dashboard() {
     fetchData();
   }, [navigate]);
 
+    // --- FUNGSI KLIK CARD STATISTIK ADMIN ---
+  const handleDetailClick = async (type) => {
+    if (type === 'approval') {
+      // Ambil data izin pending
+      const { data: izin } = await supabase.from('izin_cuti').select('*, users(nama, nip)').eq('status_manager', 'Pending');
+      // Ambil data SPL pending
+      const { data: spl } = await supabase.from('spl').select('*, users!spl_created_by_fkey(nama)').eq('status_manager', 'Pending');
+      
+      const combined = [
+        ...(izin || []).map(i => ({ ...i, tipe_pengajuan: 'Izin/Cuti', detail: `${i.jenis} (${i.tanggal_mulai} s/d ${i.tanggal_selesai})` })),
+        ...(spl || []).map(s => ({ ...s, tipe_pengajuan: 'SPL Lembur', detail: `${s.tanggal} (${s.jam_mulai.substring(0,5)}-${s.jam_selesai.substring(0,5)})` }))
+      ];
+      
+      setDetailList({ title: 'Menunggu Approval', data: combined, type: 'approval' });
+    } else if (type === 'terlambat') {
+      const todayStr = new Date().toISOString().split('T')[0];
+      const { data: absensi } = await supabase.from('absensi')
+        .select('*, users(nama, nip, bagian)')
+        .gte('waktu', `${todayStr}T00:00:00.000Z`)
+        .eq('status_masuk', 'Terlambat');
+      
+      setDetailList({ title: 'Karyawan Terlambat Hari Ini', data: absensi || [], type: 'terlambat' });
+    }
+    setShowDetailModal(true);
+  };
+
   const handleLogout = async () => {
     if (!confirm('Yakin ingin keluar?')) return;
     await supabase.auth.signOut();
