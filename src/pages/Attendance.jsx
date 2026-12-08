@@ -10,8 +10,23 @@ const KANTOR = {
   nama: "Kantor Pusat"
 };
 
-const STATUS_MASUK = { batas: 8, menit: 0 }; // Jam 08:00 batas check-in tepat waktu
-const STATUS_PULANG = { batas: 16, menit: 0 }; // Jam 16:00 batas check-out normal
+const STATUS_MASUK = { batas: 8, menit: 0 }; 
+const STATUS_PULANG = { batas: 16, menit: 0 }; 
+
+// Icon Sidik Jari (Fingerprint) SVG
+const FingerIcon = () => (
+  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M12 10a2 2 0 0 0-2 2c0 1.02-.1 2.51-.26 4"></path>
+    <path d="M14 13.12c0 2.38 0 6.38-1 8.88"></path>
+    <path d="M17.29 21.02c.12-.6.43-2.3.5-3.02"></path>
+    <path d="M2 12a10 10 0 0 1 18-6"></path>
+    <path d="M2 16h.01"></path>
+    <path d="M21.8 16c.2-2 .131-5.354 0-6"></path>
+    <path d="M5 19.5C5.5 18 6 15 6 12a6 6 0 0 1 .34-2"></path>
+    <path d="M8.65 22c.21-.66.45-1.32.57-2"></path>
+    <path d="M9 6.8a6 6 0 0 1 9 5.2v2"></path>
+  </svg>
+);
 
 export default function Attendance() {
   const navigate = useNavigate();
@@ -90,10 +105,19 @@ export default function Attendance() {
     if (!coords) return showToast('Lokasi belum ditemukan. Pastikan GPS aktif.', 'warning');
     if (jarak > KANTOR.radius) return showToast(`Anda di luar radius kantor (${jarak} m)`, 'error');
 
+    // 2. VALIDASI PULANG CEPAT
+    const now = new Date();
+    if (type === 'out') {
+      const isPulangCepat = now.getHours() < STATUS_PULANG.batas || (now.getHours() === STATUS_PULANG.batas && now.getMinutes() < STATUS_PULANG.menit);
+      if (isPulangCepat) {
+        const konfirmasi = confirm(`⚠️ PERINGATAN PULANG CEPAT\n\nSaat ini jam ${now.toLocaleTimeString('id-ID', {hour: '2-digit', minute:'2-digit'})}. Jam pulang normal adalah ${STATUS_PULANG.batas}:00.\n\nApakah Anda yakin ingin melakukan Check-Out sekarang?`);
+        if (!konfirmasi) return; // Batalkan jika user klik "Cancel"
+      }
+    }
+
     setLoading(true);
     const { data: { session } } = await supabase.auth.getSession();
 
-    const now = new Date();
     let statusMasuk = null, statusPulang = null;
     if (type === 'in') {
       statusMasuk = (now.getHours() > STATUS_MASUK.batas || (now.getHours() === STATUS_MASUK.batas && now.getMinutes() > STATUS_MASUK.menit))
@@ -158,11 +182,12 @@ export default function Attendance() {
         <div style={{ position: 'absolute', top: '-40px', right: '-40px', width: '160px', height: '160px', borderRadius: '50%', background: 'rgba(255,255,255,0.08)' }} />
 
         <div style={{ display: 'flex', alignItems: 'center', marginBottom: '20px', position: 'relative' }}>
+          {/* 3. TOMBOL BACK HANYA PANAH */}
           <button onClick={() => navigate('/dashboard')} style={{
             background: 'rgba(255,255,255,0.2)', border: 'none', color: 'white',
-            padding: '8px 12px', borderRadius: '10px', cursor: 'pointer',
-            fontSize: '13px', fontWeight: 'bold', backdropFilter: 'blur(10px)'
-          }}>← Kembali</button>
+            width: '36px', height: '36px', borderRadius: '10px', cursor: 'pointer',
+            display: 'flex', justifyContent: 'center', alignItems: 'center', fontSize: '18px'
+          }}>←</button>
           <h1 style={{ margin: '0 0 0 14px', fontSize: '17px', fontWeight: '700' }}>Absensi Kehadiran</h1>
         </div>
 
@@ -185,7 +210,26 @@ export default function Attendance() {
             {isDone ? 'Selesai Bekerja' : status.in ? 'Sedang Bekerja' : 'Belum Absen'}
           </p>
         </div>
-        <div style={{ fontSize: '34px' }}>{isDone ? '🎉' : status.in ? '⏳' : '❌'}</div>
+        {/* 1. ICON PROFESIONAL */}
+        <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center' }}>
+          {isDone ? (
+            <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#10b981" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path>
+              <polyline points="22 4 12 14.01 9 11.01"></polyline>
+            </svg>
+          ) : status.in ? (
+            <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#f59e0b" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <circle cx="12" cy="12" r="10"></circle>
+              <polyline points="12 6 12 12 16 14"></polyline>
+            </svg>
+          ) : (
+            <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#ef4444" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <circle cx="12" cy="12" r="10"></circle>
+              <line x1="15" y1="9" x2="9" y2="15"></line>
+              <line x1="9" y1="9" x2="15" y2="15"></line>
+            </svg>
+          )}
+        </div>
       </div>
 
       {/* LOKASI */}
@@ -248,7 +292,8 @@ export default function Attendance() {
                 label="Check-In Sekarang"
                 color="#10b981"
                 shadow="0 10px 25px rgba(16,185,129,0.35)"
-                icon={<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12"/></svg>}
+                // 4. TAMBAH ICON FINGER
+                icon={<FingerIcon />}
               />
             )}
             {status.in && !status.out && (
@@ -259,21 +304,34 @@ export default function Attendance() {
                 label="Check-Out Sekarang"
                 color="#ef4444"
                 shadow="0 10px 25px rgba(239,68,68,0.35)"
-                icon={<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>}
+                // 4. TAMBAH ICON FINGER
+                icon={<FingerIcon />}
               />
             )}
           </>
         )}
+        
         {isDone && (
           <div style={{
             textAlign: 'center', color: '#64748b', padding: '24px',
-            background: 'white', borderRadius: '18px', boxShadow: '0 4px 12px rgba(0,0,0,0.05)'
+            background: 'white', borderRadius: '18px', boxShadow: '0 4px 12px rgba(0,0,0,0.05)',
+            display: 'flex', flexDirection: 'column', alignItems: 'center'
           }}>
-            <span style={{ fontSize: '48px' }}>🎉</span>
-            <p style={{ fontWeight: '700', marginTop: '12px', color: '#1e293b' }}>Absensi selesai untuk hari ini</p>
-            <p style={{ fontSize: '12px', marginTop: '4px' }}>Terima kasih atas kerja keras Anda!</p>
+            {/* 1. ICON PROFESIONAL (SELESAI) */}
+            <div style={{ 
+              width: '64px', height: '64px', borderRadius: '50%', background: '#ecfdf5', 
+              display: 'flex', justifyContent: 'center', alignItems: 'center', marginBottom: '16px' 
+            }}>
+              <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#10b981" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path>
+                <polyline points="22 4 12 14.01 9 11.01"></polyline>
+              </svg>
+            </div>
+            <p style={{ fontWeight: '800', margin: 0, color: '#1e293b', fontSize: '16px' }}>Absensi selesai untuk hari ini</p>
+            <p style={{ fontSize: '12px', marginTop: '6px', color: '#94a3b8' }}>Terima kasih atas kerja keras Anda!</p>
           </div>
         )}
+        
         {!inRadius && jarak !== null && !isDone && (
           <p style={{
             textAlign: 'center', fontSize: '12px', color: '#ef4444',
