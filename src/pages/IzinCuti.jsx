@@ -26,20 +26,38 @@ export default function IzinCuti() {
     fetchManagers();
   }, []);
 
-  // --- LOGIKA HITUNG DURASI HARI ---
+  // --- LOGIKA HITUNG DURASI HARI (TANPA HARI MINGGU) ---
+  const hitungHariKerja = (startDate, endDate) => {
+    if (!startDate || !endDate) return 0;
+    
+    const start = new Date(startDate);
+    const end = new Date(endDate);
+    
+    // Jika tanggal selesai lebih kecil dari mulai, kembalikan 0
+    if (end < start) return 0;
+
+    let count = 0;
+    let current = new Date(start);
+
+    // Looping dari tanggal mulai sampai tanggal selesai
+    while (current <= end) {
+      const day = current.getDay(); // 0 = Minggu, 1 = Senin, dst.
+      
+      // Jika BUKAN hari Minggu (0), maka hitung sebagai hari cuti
+      // (Jika ingin Sabtu juga libur, ubah kondisi menjadi: day !== 0 && day !== 6)
+      if (day !== 0) {
+        count++;
+      }
+      
+      // Maju ke hari berikutnya
+      current.setDate(current.getDate() + 1);
+    }
+
+    return count;
+  };
+
   const durasiHari = useMemo(() => {
-    if (!tglMulai || !tglSelesai) return 0;
-    
-    const start = new Date(tglMulai);
-    const end = new Date(tglSelesai);
-    
-    if (end < start) return 0; // Jika tanggal selesai lebih kecil dari mulai
-    
-    // Hitung selisih waktu dalam milidetik, lalu konversi ke hari
-    const diffTime = Math.abs(end - start);
-    const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24)) + 1; // +1 agar inklusif (termasuk hari pertama)
-    
-    return diffDays;
+    return hitungHariKerja(tglMulai, tglSelesai);
   }, [tglMulai, tglSelesai]);
 
   const fetchManagers = async () => {
@@ -71,6 +89,9 @@ export default function IzinCuti() {
     }
     if (jenis === 'Sakit' && !fileSurat) {
       return showToast('Wajib melampirkan surat dokter untuk pengajuan Sakit!', 'warning');
+    }
+    if (durasiHari === 0) {
+      return showToast('Tanggal yang dipilih tidak valid atau hanya berisi hari Minggu.', 'warning');
     }
 
     setSubmitLoading(true);
@@ -183,7 +204,6 @@ export default function IzinCuti() {
                   style={{ width: '100%', fontSize: '12px', color: '#475569' }} 
                   required
                 />
-                <p style={{ fontSize: '10px', color: '#94a3b8', marginTop: '4px', margin: 0 }}>Format: JPG, PNG, atau PDF. Maks 2MB.</p>
               </div>
             )}
 
@@ -214,9 +234,10 @@ export default function IzinCuti() {
             {durasiHari > 0 && (
               <div style={{ background: '#eff6ff', padding: '8px 12px', borderRadius: '8px', marginBottom: '16px', border: '1px solid #bfdbfe', display: 'flex', alignItems: 'center', gap: '6px' }}>
                 <span style={{ fontSize: '16px' }}>📅</span>
-                <span style={{ fontSize: '12px', fontWeight: '600', color: '#1e40af' }}>
-                  Total Durasi: {durasiHari} Hari
-                </span>
+                <div style={{ fontSize: '12px', fontWeight: '600', color: '#1e40af' }}>
+                  Total Durasi: {durasiHari} Hari Kerja
+                  <span style={{ fontSize: '10px', fontWeight: '400', display: 'block', color: '#3b82f6' }}>(Hari Minggu tidak dihitung)</span>
+                </div>
               </div>
             )}
 
@@ -226,7 +247,7 @@ export default function IzinCuti() {
               <textarea value={alasan} onChange={(e) => setAlasan(e.target.value)} rows="3" style={{ width: '100%', padding: '10px', borderRadius: '8px', border: '1px solid #cbd5e1', resize: 'none' }} placeholder="Tulis alasan..." required />
             </div>
 
-            <button type="submit" disabled={submitLoading} style={{ width: '100%', padding: '14px', borderRadius: '10px', border: 'none', background: '#2563eb', color: 'white', fontWeight: 'bold', cursor: submitLoading ? 'not-allowed' : 'pointer' }}>
+            <button type="submit" disabled={submitLoading || durasiHari === 0} style={{ width: '100%', padding: '14px', borderRadius: '10px', border: 'none', background: (submitLoading || durasiHari === 0) ? '#94a3b8' : '#2563eb', color: 'white', fontWeight: 'bold', cursor: (submitLoading || durasiHari === 0) ? 'not-allowed' : 'pointer' }}>
               {submitLoading ? 'Mengirim...' : 'Kirim Pengajuan'}
             </button>
           </form>
@@ -241,17 +262,14 @@ export default function IzinCuti() {
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
             {riwayat.map((r, i) => {
-              // Hitung durasi di riwayat
-              const start = new Date(r.tanggal_mulai);
-              const end = new Date(r.tanggal_selesai);
-              const diffDays = Math.ceil(Math.abs(end - start) / (1000 * 60 * 60 * 24)) + 1;
+              const durasiRiwayat = hitungHariKerja(r.tanggal_mulai, r.tanggal_selesai);
 
               return (
                 <div key={i} style={{ background: 'white', padding: '14px 16px', borderRadius: '14px', boxShadow: '0 2px 8px rgba(0,0,0,0.04)' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                     <div>
                       <div style={{ fontSize: '13px', fontWeight: '700', color: '#1e293b' }}>
-                        {r.jenis} <span style={{ color: '#64748b', fontSize: '11px', fontWeight: '600' }}>({diffDays} Hari)</span>
+                        {r.jenis} <span style={{ color: '#64748b', fontSize: '11px', fontWeight: '600' }}>({durasiRiwayat} Hari Kerja)</span>
                       </div>
                       <div style={{ fontSize: '11px', color: '#64748b', marginTop: '2px' }}>
                         {new Date(r.tanggal_mulai).toLocaleDateString('id-ID', { day: 'numeric', month: 'short' })} - {new Date(r.tanggal_selesai).toLocaleDateString('id-ID', { day: 'numeric', month: 'short' })}
