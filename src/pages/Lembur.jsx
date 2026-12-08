@@ -12,9 +12,8 @@ export default function Lembur() {
   
   // Form State
   const [tanggal, setTanggal] = useState('');
-  const [jamMulai, setJamMulai] = useState('');
-  const [jamSelesai, setJamSelesai] = useState('');
-  const [alasan, setAlasan] = useState('');
+  const [durasi, setDurasi] = useState('');
+  const [keterangan, setKeterangan] = useState('');
   const [submitLoading, setSubmitLoading] = useState(false);
 
   useEffect(() => {
@@ -24,35 +23,65 @@ export default function Lembur() {
   const fetchRiwayat = async () => {
     const { data: { session } } = await supabase.auth.getSession();
     if (!session) return;
-    const { data } = await supabase.from('lembur').select('*').eq('uid', session.user.id).order('created_at', { ascending: false });
+    
+    // Ambil data terbaru berdasarkan uid (id user)
+    const { data } = await supabase.from('lembur')
+      .select('*')
+      .eq('uid', session.user.id)
+      .order('created_at', { ascending: false });
+      
     if (data) setRiwayat(data);
     setLoading(false);
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!tanggal || !jamMulai || !jamSelesai || !alasan) return showToast('Lengkapi semua data!', 'warning');
+    if (!tanggal || !durasi || !keterangan) return showToast('Lengkapi semua data!', 'warning');
     setSubmitLoading(true);
 
     const { data: { session } } = await supabase.auth.getSession();
+    
+    // Insert ke database sesuai struktur tabel baru
     const { error } = await supabase.from('lembur').insert({
-      requested_by: session.user.id,
+      uid: session.user.id,
+      requested_by: session.user.id, 
       tanggal,
-      jam_mulai: jamMulai,
-      jam_selesai: jamSelesai,
-      alasan,
+      durasi_jam: parseFloat(durasi),
+      keterangan,
       status_manager: 'Pending',
-      status_hrd: 'Pending' 
+      status_hrd: 'Pending'
     });
 
-    if (error) showToast('Gagal mengajukan: ' + error.message, 'error');
-    else {
-      showToast('Pengajuan lembur berhasil!', 'success');
+    if (error) {
+      showToast('Gagal mengajukan: ' + error.message, 'error');
+    } else {
+      showToast('Pengajuan lembur berhasil dikirim!', 'success');
       setShowForm(false);
-      setTanggal(''); setJamMulai(''); setJamSelesai(''); setAlasan('');
+      setTanggal(''); setDurasi(''); setKeterangan('');
       fetchRiwayat();
     }
     setSubmitLoading(false);
+  };
+
+  // --- FUNGSI TAMPILAN STATUS (BERJENJANG) ---
+  const renderStatus = (item) => {
+    // Jika Ditolak
+    if (item.status_manager === 'Ditolak' || item.status_hrd === 'Ditolak') {
+      return <span style={{ padding: '4px 10px', borderRadius: '8px', fontSize: '10px', fontWeight: '700', background: '#fee2e2', color: '#991b1b' }}>Ditolak</span>;
+    }
+    // Menunggu Manager
+    if (item.status_manager === 'Pending') {
+      return <span style={{ padding: '4px 10px', borderRadius: '8px', fontSize: '10px', fontWeight: '700', background: '#fef3c7', color: '#92400e' }}>Pending Manager</span>;
+    }
+    // Manager sudah setuju, menunggu HRD
+    if (item.status_manager === 'Disetujui' && item.status_hrd === 'Pending') {
+      return <span style={{ padding: '4px 10px', borderRadius: '8px', fontSize: '10px', fontWeight: '700', background: '#dbeafe', color: '#1e40af' }}>Menunggu HRD</span>;
+    }
+    // Disetujui penuh (oleh HRD)
+    if (item.status_hrd === 'Disetujui') {
+      return <span style={{ padding: '4px 10px', borderRadius: '8px', fontSize: '10px', fontWeight: '700', background: '#d1fae5', color: '#065f46' }}>Disetujui</span>;
+    }
+    return null;
   };
 
   return (
@@ -78,21 +107,13 @@ export default function Lembur() {
             <h3 style={{ fontSize: '14px', fontWeight: '700', marginBottom: '12px', color: '#1e293b' }}>Form Lembur</h3>
             
             <label style={{ fontSize: '12px', fontWeight: '600', color: '#475569' }}>Tanggal Lembur</label>
-            <input type="date" value={tanggal} onChange={(e) => setTanggal(e.target.value)} style={{ width: '100%', padding: '10px', borderRadius: '8px', border: '1px solid #cbd5e1', marginBottom: '12px', marginTop: '4px' }} />
+            <input type="date" value={tanggal} onChange={(e) => setTanggal(e.target.value)} style={{ width: '100%', padding: '10px', borderRadius: '8px', border: '1px solid #cbd5e1', marginBottom: '12px', marginTop: '4px' }} required />
 
-            <div style={{ display: 'flex', gap: '10px', marginBottom: '12px' }}>
-              <div style={{ flex: 1 }}>
-                <label style={{ fontSize: '12px', fontWeight: '600', color: '#475569' }}>Jam Mulai</label>
-                <input type="time" value={jamMulai} onChange={(e) => setJamMulai(e.target.value)} style={{ width: '100%', padding: '10px', borderRadius: '8px', border: '1px solid #cbd5e1', marginTop: '4px' }} />
-              </div>
-              <div style={{ flex: 1 }}>
-                <label style={{ fontSize: '12px', fontWeight: '600', color: '#475569' }}>Jam Selesai</label>
-                <input type="time" value={jamSelesai} onChange={(e) => setJamSelesai(e.target.value)} style={{ width: '100%', padding: '10px', borderRadius: '8px', border: '1px solid #cbd5e1', marginTop: '4px' }} />
-              </div>
-            </div>
+            <label style={{ fontSize: '12px', fontWeight: '600', color: '#475569' }}>Durasi (Jam)</label>
+            <input type="number" step="0.5" min="0.5" value={durasi} onChange={(e) => setDurasi(e.target.value)} style={{ width: '100%', padding: '10px', borderRadius: '8px', border: '1px solid #cbd5e1', marginBottom: '12px', marginTop: '4px' }} placeholder="Contoh: 2 atau 1.5" required />
 
-            <label style={{ fontSize: '12px', fontWeight: '600', color: '#475569' }}>Alasan Pekerjaan</label>
-            <textarea value={alasan} onChange={(e) => setAlasan(e.target.value)} rows="3" style={{ width: '100%', padding: '10px', borderRadius: '8px', border: '1px solid #cbd5e1', marginBottom: '16px', marginTop: '4px', resize: 'none' }} placeholder="Tulis target pekerjaan..." />
+            <label style={{ fontSize: '12px', fontWeight: '600', color: '#475569' }}>Keterangan Pekerjaan</label>
+            <textarea value={keterangan} onChange={(e) => setKeterangan(e.target.value)} rows="3" style={{ width: '100%', padding: '10px', borderRadius: '8px', border: '1px solid #cbd5e1', marginBottom: '16px', marginTop: '4px', resize: 'none' }} placeholder="Tulis target pekerjaan yang diselesaikan..." required />
 
             <button type="submit" disabled={submitLoading} style={{ width: '100%', padding: '12px', borderRadius: '10px', border: 'none', background: '#2563eb', color: 'white', fontWeight: 'bold', cursor: submitLoading ? 'not-allowed' : 'pointer' }}>
               {submitLoading ? 'Mengirim...' : 'Kirim Pengajuan'}
@@ -105,21 +126,25 @@ export default function Lembur() {
         {loading ? (
           <div style={{ textAlign: 'center', color: '#64748b' }}>Memuat...</div>
         ) : riwayat.length === 0 ? (
-          <div style={{ textAlign: 'center', padding: '30px', background: 'white', borderRadius: '16px', color: '#94a3b8', fontSize: '13px' }}>Belum ada pengajuan.</div>
+          <div style={{ textAlign: 'center', padding: '30px', background: 'white', borderRadius: '16px', color: '#94a3b8', fontSize: '13px' }}>Belum ada pengajuan lembur.</div>
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
             {riwayat.map((r, i) => (
               <div key={i} style={{ background: 'white', padding: '14px 16px', borderRadius: '14px', boxShadow: '0 2px 8px rgba(0,0,0,0.04)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <div>
+                <div style={{ flex: 1, paddingRight: '10px' }}>
                   <div style={{ fontSize: '13px', fontWeight: '700', color: '#1e293b' }}>
                     {new Date(r.tanggal).toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'short' })}
                   </div>
                   <div style={{ fontSize: '11px', color: '#64748b', marginTop: '2px' }}>
-                    {r.jam_mulai} - {r.jam_selesai} WIB
+                    Durasi: {r.durasi_jam} Jam
+                  </div>
+                  <div style={{ fontSize: '11px', color: '#94a3b8', marginTop: '4px', fontStyle: 'italic', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '200px' }}>
+                    "{r.keterangan}"
                   </div>
                 </div>
-                <div style={{ padding: '4px 10px', borderRadius: '8px', fontSize: '10px', fontWeight: '700', background: r.status === 'Disetujui' ? '#d1fae5' : r.status === 'Ditolak' ? '#fee2e2' : '#fef3c7', color: r.status === 'Disetujui' ? '#065f46' : r.status === 'Ditolak' ? '#991b1b' : '#92400e' }}>
-                  {r.status}
+                {/* TAMPILAN STATUS BERJENJANG */}
+                <div style={{ flexShrink: 0 }}>
+                  {renderStatus(r)}
                 </div>
               </div>
             ))}

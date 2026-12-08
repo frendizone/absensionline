@@ -24,7 +24,13 @@ export default function IzinCuti() {
   const fetchRiwayat = async () => {
     const { data: { session } } = await supabase.auth.getSession();
     if (!session) return;
-    const { data } = await supabase.from('izin_cuti').select('*').eq('uid', session.user.id).order('created_at', { ascending: false });
+    
+    // Ambil data terbaru
+    const { data } = await supabase.from('izin_cuti')
+      .select('*')
+      .eq('uid', session.user.id)
+      .order('created_at', { ascending: false });
+      
     if (data) setRiwayat(data);
     setLoading(false);
   };
@@ -35,6 +41,8 @@ export default function IzinCuti() {
     setSubmitLoading(true);
 
     const { data: { session } } = await supabase.auth.getSession();
+    
+    // Pastikan menggunakan kolom status_manager dan status_hrd
     const { error } = await supabase.from('izin_cuti').insert({
       uid: session.user.id,
       jenis,
@@ -42,7 +50,7 @@ export default function IzinCuti() {
       tanggal_selesai: tglSelesai,
       alasan,
       status_manager: 'Pending',
-      status_hrd: 'Pending' 
+      status_hrd: 'Pending'
     });
 
     if (error) showToast('Gagal mengajukan: ' + error.message, 'error');
@@ -53,6 +61,23 @@ export default function IzinCuti() {
       fetchRiwayat();
     }
     setSubmitLoading(false);
+  };
+
+  // --- FUNGSI TAMPILAN STATUS ---
+  const renderStatus = (item) => {
+    if (item.status_manager === 'Ditolak' || item.status_hrd === 'Ditolak') {
+      return <span style={{ padding: '4px 10px', borderRadius: '8px', fontSize: '10px', fontWeight: '700', background: '#fee2e2', color: '#991b1b' }}>Ditolak</span>;
+    }
+    if (item.status_manager === 'Pending') {
+      return <span style={{ padding: '4px 10px', borderRadius: '8px', fontSize: '10px', fontWeight: '700', background: '#fef3c7', color: '#92400e' }}>Pending Manager</span>;
+    }
+    if (item.status_manager === 'Disetujui' && item.status_hrd === 'Pending') {
+      return <span style={{ padding: '4px 10px', borderRadius: '8px', fontSize: '10px', fontWeight: '700', background: '#dbeafe', color: '#1e40af' }}>Menunggu HRD</span>;
+    }
+    if (item.status_hrd === 'Disetujui') {
+      return <span style={{ padding: '4px 10px', borderRadius: '8px', fontSize: '10px', fontWeight: '700', background: '#d1fae5', color: '#065f46' }}>Disetujui</span>;
+    }
+    return null;
   };
 
   return (
@@ -120,9 +145,8 @@ export default function IzinCuti() {
                     {new Date(r.tanggal_mulai).toLocaleDateString('id-ID', { day: 'numeric', month: 'short' })} - {new Date(r.tanggal_selesai).toLocaleDateString('id-ID', { day: 'numeric', month: 'short' })}
                   </div>
                 </div>
-                <div style={{ padding: '4px 10px', borderRadius: '8px', fontSize: '10px', fontWeight: '700', background: r.status === 'Disetujui' ? '#d1fae5' : r.status === 'Ditolak' ? '#fee2e2' : '#fef3c7', color: r.status === 'Disetujui' ? '#065f46' : r.status === 'Ditolak' ? '#991b1b' : '#92400e' }}>
-                  {r.status}
-                </div>
+                {/* TAMPILAN STATUS BARU */}
+                {renderStatus(r)}
               </div>
             ))}
           </div>
