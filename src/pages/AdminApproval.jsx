@@ -140,7 +140,7 @@ export default function AdminApproval() {
           backgroundColor: activeTab === 'izin' ? '#1e4a9e' : 'white',
           color: activeTab === 'izin' ? 'white' : '#64748b',
           boxShadow: activeTab === 'izin' ? '0 4px 12px rgba(30,74,158,0.3)' : 'none'
-        }}>✈️ Izin / Cuti</button>
+        }}>📝 Izin / Cuti</button>
         <button onClick={() => setActiveTab('lembur')} style={{
           flex: 1, padding: '12px', borderRadius: '12px', border: 'none',
           fontWeight: 'bold', cursor: 'pointer', fontSize: '13px',

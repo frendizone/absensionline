@@ -40,7 +40,9 @@ export default function IzinCuti() {
       jenis,
       tanggal_mulai: tglMulai,
       tanggal_selesai: tglSelesai,
-      alasan
+      alasan,
+      status_manager: 'Pending', 
+      status_hrd: 'Pending' 
     });
 
     if (error) showToast('Gagal mengajukan: ' + error.message, 'error');

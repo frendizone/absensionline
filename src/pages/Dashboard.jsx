@@ -19,8 +19,14 @@ export default function Dashboard() {
   const [jamPulang, setJamPulang] = useState(null);
   const [totalHadir, setTotalHadir] = useState(0);
 
-  // State Statistik Admin
-  const [adminStats, setAdminStats] = useState({ totalKaryawan: 0, hadirHariIni: 0, terlambat: 0, locked: 0, pendingApproval: 0 });
+  // State Statistik Admin/Manager/HRD
+  const [stats, setStats] = useState({ 
+    totalKaryawan: 0, 
+    hadirHariIni: 0, 
+    terlambat: 0, 
+    locked: 0, 
+    pendingApproval: 0 
+  });
   
   // State Detail List Admin (Modal)
   const [detailList, setDetailList] = useState({ title: '', data: [], type: '' });
@@ -48,7 +54,7 @@ export default function Dashboard() {
       if (!profile) return;
       setUser(profile);
 
-      // 2. Jika Karyawan / HR (Non-Admin)
+      // 2. Data Karyawan / HR / Manager (Absensi Pribadi)
       if (profile.role !== 'admin') {
         const today = new Date(); today.setHours(0, 0, 0, 0);
         const { data: absen } = await supabase.from('absensi')
@@ -71,22 +77,17 @@ export default function Dashboard() {
         const uniqDays = new Set((monthly || []).map(m => new Date(m.waktu).toDateString()));
         setTotalHadir(uniqDays.size);
       } 
-      // 3. Jika Admin
-      else {
+
+      // 3. Data Khusus Admin
+      if (profile.role === 'admin') {
         const todayStr = new Date().toISOString().split('T')[0];
-        
-        // Total Karyawan
         const { count: countKaryawan } = await supabase.from('users').select('*', { count: 'exact', head: true });
         
-        // Data Absensi Hari Ini
         const { data: absensiHariIni } = await supabase.from('absensi')
           .select('*, users(nip)')
           .gte('waktu', `${todayStr}T00:00:00.000Z`);
         
-        // Data Terkunci
         const { count: countLocked } = await supabase.from('users').select('*', { count: 'exact', head: true }).not('device_id', 'is', null);
-
-        // Pending Approval (Izin + Lembur)
         const { count: countIzin } = await supabase.from('izin_cuti').select('*', { count: 'exact', head: true }).eq('status', 'Pending');
         const { count: countLembur } = await supabase.from('lembur').select('*', { count: 'exact', head: true }).eq('status', 'Pending');
 
@@ -98,13 +99,28 @@ export default function Dashboard() {
           if (h.status_masuk === 'Terlambat') terlambat++;
         });
 
-        setAdminStats({
+        setStats(prev => ({
+          ...prev,
           totalKaryawan: countKaryawan || 0,
           hadirHariIni: hadirSet.size,
           terlambat: terlambat,
           locked: countLocked || 0,
           pendingApproval: (countIzin || 0) + (countLembur || 0)
-        });
+        }));
+      }
+
+      // 4. Data Khusus Manager (Pending Manager)
+      if (profile.role === 'manager') {
+        const { count: countIzin } = await supabase.from('izin_cuti').select('*', { count: 'exact', head: true }).eq('status_manager', 'Pending');
+        const { count: countLembur } = await supabase.from('lembur').select('*', { count: 'exact', head: true }).eq('status_manager', 'Pending');
+        setStats(prev => ({ ...prev, pendingApproval: (countIzin || 0) + (countLembur || 0) }));
+      }
+
+      // 5. Data Khusus HRD (Pending HRD)
+      if (profile.role === 'hr') {
+        const { count: countIzin } = await supabase.from('izin_cuti').select('*', { count: 'exact', head: true }).eq('status_manager', 'Disetujui').eq('status_hrd', 'Pending');
+        const { count: countLembur } = await supabase.from('lembur').select('*', { count: 'exact', head: true }).eq('status_manager', 'Disetujui').eq('status_hrd', 'Pending');
+        setStats(prev => ({ ...prev, pendingApproval: (countIzin || 0) + (countLembur || 0) }));
       }
 
       setLoading(false);
@@ -153,13 +169,17 @@ export default function Dashboard() {
 
   // --- TEMA WARNA ---
   const isAdmin = user.role === 'admin';
-  const isManager = user.role === 'manager' || user.role === 'hr';
+  const isManager = user.role === 'manager';
+  const isHR = user.role === 'hr';
+  const isStaff = !isAdmin && !isManager && !isHR;
   
   const headerGradient = isAdmin 
     ? 'linear-gradient(135deg, #0f2b5b 0%, #1e4a9e 100%)' 
     : isManager 
-      ? 'linear-gradient(135deg, #065f46 0%, #10b981 100%)'
-      : 'linear-gradient(135deg, #1e3a8a 0%, #3b82f6 100%)';
+      ? 'linear-gradient(135deg, #065f46 0%, #10b981 100%)' // Hijau untuk Manager
+      : isHR
+        ? 'linear-gradient(135deg, #1e3a8a 0%, #3b82f6 100%)' // Biru untuk HRD
+        : 'linear-gradient(135deg, #1e3a8a 0%, #3b82f6 100%)'; // Biru untuk Staff
 
   const bgApp = isDark ? '#0f172a' : '#f8fafc';
   const bgCard = isDark ? '#1e293b' : '#ffffff';
@@ -171,6 +191,7 @@ export default function Dashboard() {
   const statusText = statusAbsen.in && statusAbsen.out ? 'Selesai' : statusAbsen.in ? 'Bekerja' : 'Belum Absen';
   const statusColor = statusAbsen.in && statusAbsen.out ? '#10b981' : statusAbsen.in ? '#f59e0b' : '#ef4444';
 
+  // --- MENU BERDASARKAN ROLE ---
   const getMenusForRole = () => {
     if (isAdmin) {
       return [
@@ -185,16 +206,26 @@ export default function Dashboard() {
     if (isManager) {
       return [
         { icon: "⏱️", label: "Absensi", onClick: () => navigate('/attendance') },
+        { icon: "✅", label: "Approval", onClick: () => navigate('/manager/approval') },
         { icon: "📅", label: "Jadwal", onClick: () => navigate('/jadwal') },
         { icon: "📝", label: "Izin/Cuti", onClick: () => navigate('/izin-cuti') },
-        { icon: "🕒", label: "Lembur", onClick: () => navigate('/lembur') },
       ];
     }
 
+    if (isHR) {
+      return [
+        { icon: "⏱️", label: "Absensi", onClick: () => navigate('/attendance') },
+        { icon: "🔍", label: "Verifikasi", onClick: () => navigate('/hrd/approval') },
+        { icon: "📅", label: "Jadwal", onClick: () => navigate('/jadwal') },
+        { icon: "📝", label: "Izin/Cuti", onClick: () => navigate('/izin-cuti') },
+      ];
+    }
+
+    // Default Staff
     return [
       { icon: "⏱️", label: "Absensi", onClick: () => navigate('/attendance') },
       { icon: "📅", label: "Jadwal", onClick: () => navigate('/jadwal') },
-      { icon: "📝", label: "Izin/Cuti", onClick: () => navigate('/izin-cuti') },
+      { icon: "📝", label: "Izin/Cuti", onClick: () => navigate('/izin-cuti') }, // Icon diganti jadi surat
       { icon: "🕒", label: "Lembur", onClick: () => navigate('/lembur') },
     ];
   };
@@ -278,12 +309,35 @@ export default function Dashboard() {
           </div>
         ) : isAdmin ? (
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '10px' }}>
-            <MiniStat label="Total Karyawan" value={adminStats.totalKaryawan} icon="👥" color="#3b82f6" bgCard={bgCard} onClick={() => navigate('/admin/karyawan')} />
-            <MiniStat label="Hadir Hari Ini" value={adminStats.hadirHariIni} icon="✅" color="#10b981" bgCard={bgCard} onClick={() => navigate('/admin/rekap')} />
-            {/* CARD INTERAKTIF: Approval */}
-            <MiniStat label="Menunggu Approval" value={adminStats.pendingApproval} icon="⏳" color="#f59e0b" bgCard={bgCard} onClick={() => handleDetailClick('approval')} isClickable={true} />
-            {/* CARD INTERAKTIF: Terlambat */}
-            <MiniStat label="Terlambat" value={adminStats.terlambat} icon="⏰" color="#ef4444" bgCard={bgCard} onClick={() => handleDetailClick('terlambat')} isClickable={true} />
+            <MiniStat label="Total Karyawan" value={stats.totalKaryawan} icon="👥" color="#3b82f6" bgCard={bgCard} onClick={() => navigate('/admin/karyawan')} />
+            <MiniStat label="Hadir Hari Ini" value={stats.hadirHariIni} icon="✅" color="#10b981" bgCard={bgCard} onClick={() => navigate('/admin/rekap')} />
+            <MiniStat label="Menunggu Approval" value={stats.pendingApproval} icon="⏳" color="#f59e0b" bgCard={bgCard} onClick={() => handleDetailClick('approval')} isClickable={true} />
+            <MiniStat label="Terlambat" value={stats.terlambat} icon="⏰" color="#ef4444" bgCard={bgCard} onClick={() => handleDetailClick('terlambat')} isClickable={true} />
+          </div>
+        ) : (isManager || isHR) ? (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+            {/* Kartu Pending Approval untuk Manager/HRD */}
+            <div 
+              onClick={() => navigate(isManager ? '/manager/approval' : '/hrd/approval')}
+              style={{
+                background: '#fffbeb', padding: '16px', borderRadius: '16px',
+                border: '1px solid #fde68a', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '12px'
+              }}
+            >
+              <div style={{ width: '40px', height: '40px', background: '#fef3c7', borderRadius: '10px', display: 'flex', justifyContent: 'center', alignItems: 'center', fontSize: '20px' }}>⏳</div>
+              <div style={{ flex: 1 }}>
+                <div style={{ fontSize: '13px', fontWeight: '700', color: '#92400e' }}>Menunggu Persetujuan</div>
+                <div style={{ fontSize: '11px', color: '#b45309' }}>Terdapat {stats.pendingApproval} pengajuan baru</div>
+              </div>
+              <div style={{ fontSize: '18px', fontWeight: '900', color: '#d97706' }}>{stats.pendingApproval}</div>
+            </div>
+
+            {/* Statistik Pribadi */}
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '10px' }}>
+              <StatCard label="Hadir Bulan Ini" value={totalHadir} unit="hari" color="#3b82f6" isDark={isDark} />
+              <StatCard label="Jam Masuk" value={jamMasuk ? new Date(jamMasuk).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) : '-'} unit="" color="#10b981" isDark={isDark} />
+              <StatCard label="Jam Pulang" value={jamPulang ? new Date(jamPulang).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) : '-'} unit="" color="#f59e0b" isDark={isDark} />
+            </div>
           </div>
         ) : (
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '10px' }}>
@@ -324,7 +378,7 @@ export default function Dashboard() {
       {/* MENU GRID DINAMIS */}
       <div style={{ padding: '0 20px', marginBottom: '20px' }}>
         <h3 style={{ fontSize: '14px', fontWeight: '700', color: textMain, margin: '0 0 12px 0' }}>
-          Menu {isAdmin ? 'Administrator' : isManager ? 'Manager / HR' : 'Karyawan'}
+          Menu {isAdmin ? 'Administrator' : isManager ? 'Manager' : isHR ? 'HRD' : 'Karyawan'}
         </h3>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '12px' }}>
           {getMenusForRole().map((menu, idx) => (

@@ -40,7 +40,9 @@ export default function Lembur() {
       tanggal,
       jam_mulai: jamMulai,
       jam_selesai: jamSelesai,
-      alasan
+      alasan,
+      status_manager: 'Pending',
+      status_hrd: 'Pending' 
     });
 
     if (error) showToast('Gagal mengajukan: ' + error.message, 'error');
