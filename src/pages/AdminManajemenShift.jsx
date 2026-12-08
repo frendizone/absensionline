@@ -5,7 +5,14 @@ import { supabase } from '../lib/supabaseClient';
 export default function AdminManajemenShift() {
   const navigate = useNavigate();
   const [loading, setLoading] = useState(true);
+  
+  // State Data Statistik & Karyawan
   const [shiftStats, setShiftStats] = useState([]);
+  const [allUsers, setAllUsers] = useState([]);
+
+  // State untuk Modal Detail Karyawan per Shift
+  const [selectedShift, setSelectedShift] = useState(null); // { id, nama_shift, count }
+  const [showModal, setShowModal] = useState(false);
 
   useEffect(() => {
     fetchShiftStats();
@@ -13,30 +20,52 @@ export default function AdminManajemenShift() {
 
   const fetchShiftStats = async () => {
     setLoading(true);
-    // Ambil semua master shift
+    // Ambil master shift
     const { data: shifts } = await supabase.from('master_shift').select('id, nama_shift');
-    // Ambil semua user beserta default_shift_id nya
-    const { data: users } = await supabase.from('users').select('default_shift_id');
+    // Ambil data user lengkap dengan nama, nip, dan bagian
+    const { data: users } = await supabase.from('users').select('id, nama, nip, bagian, default_shift_id');
 
     if (shifts && users) {
+      setAllUsers(users);
+
       // Hitung jumlah karyawan per shift
       const stats = shifts.map(shift => {
         const count = users.filter(u => u.default_shift_id === shift.id).length;
         return { ...shift, count };
       });
 
-      // Hitung juga karyawan yang belum punya shift default
+      // Hitung yang belum diatur
       const unassignedCount = users.filter(u => !u.default_shift_id).length;
       if (unassignedCount > 0) {
         stats.push({ id: 'none', nama_shift: 'Belum Diatur', count: unassignedCount });
       }
 
-      // Urutkan dari yang terbanyak
-      stats.sort((a, b) => b.count - a.count);
+      // Urutkan: yang paling banyak di depan, "Belum Diatur" selalu di urutan kedua (biar gampang dilihat)
+      stats.sort((a, b) => {
+        if (a.id === 'none') return 1;
+        if (b.id === 'none') return -1;
+        return b.count - a.count;
+      });
+
       setShiftStats(stats);
     }
     setLoading(false);
   };
+
+  // --- FUNGSI KLIK CARD ---
+  const handleCardClick = (shift) => {
+    setSelectedShift(shift);
+    setShowModal(true);
+  };
+
+  // Filter karyawan yang sesuai dengan shift yang diklik
+  const karyawanDiShift = useMemo(() => {
+    if (!selectedShift) return [];
+    if (selectedShift.id === 'none') {
+      return allUsers.filter(u => !u.default_shift_id);
+    }
+    return allUsers.filter(u => u.default_shift_id === selectedShift.id);
+  }, [selectedShift, allUsers]);
 
   const menuItems = [
     {
@@ -83,7 +112,7 @@ export default function AdminManajemenShift() {
 
       <div style={{ padding: '20px' }}>
         
-        {/* CARD STATISTIK SHIFT (Rekomendasi Penempatan) */}
+        {/* CARD STATISTIK SHIFT */}
         <div style={{ marginBottom: '24px' }}>
           <h3 style={{ fontSize: '13px', fontWeight: '700', color: '#475569', marginBottom: '10px', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Sebaran Karyawan per Shift</h3>
           
@@ -94,11 +123,19 @@ export default function AdminManajemenShift() {
               {shiftStats.length === 0 ? (
                 <div style={{ fontSize: '12px', color: '#94a3b8' }}>Belum ada data shift.</div>
               ) : shiftStats.map((s, idx) => (
-                <div key={idx} style={{ 
-                  flex: '0 0 auto', minWidth: '120px', background: 'white', padding: '16px', 
-                  borderRadius: '16px', boxShadow: '0 4px 12px rgba(0,0,0,0.05)', 
-                  borderLeft: `4px solid ${s.id === 'none' ? '#94a3b8' : '#3b82f6'}` 
-                }}>
+                <div 
+                  key={idx} 
+                  onClick={() => handleCardClick(s)}
+                  style={{ 
+                    flex: '0 0 auto', minWidth: '120px', background: 'white', padding: '16px', 
+                    borderRadius: '16px', boxShadow: '0 4px 12px rgba(0,0,0,0.05)', 
+                    borderLeft: `4px solid ${s.id === 'none' ? '#94a3b8' : '#3b82f6'}`,
+                    cursor: 'pointer', transition: 'transform 0.1s'
+                  }}
+                  onMouseDown={(e) => e.currentTarget.style.transform = 'scale(0.96)'}
+                  onMouseUp={(e) => e.currentTarget.style.transform = 'scale(1)'}
+                  onMouseLeave={(e) => e.currentTarget.style.transform = 'scale(1)'}
+                >
                   <div style={{ fontSize: '24px', fontWeight: '900', color: '#1e293b' }}>{s.count}</div>
                   <div style={{ fontSize: '11px', color: '#64748b', fontWeight: '600', marginTop: '4px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                     {s.nama_shift}
@@ -135,6 +172,59 @@ export default function AdminManajemenShift() {
           ))}
         </div>
       </div>
+
+      {/* MODAL DAFTAR KARYAWAN PER SHIFT */}
+      {showModal && selectedShift && (
+        <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.5)', zIndex: 999, display: 'flex', justifyContent: 'center', alignItems: 'center', padding: '20px' }}>
+          <div style={{ background: 'white', width: '100%', maxWidth: '380px', borderRadius: '20px', display: 'flex', flexDirection: 'column', maxHeight: '80vh', animation: 'slideUp 0.3s ease' }}>
+            
+            {/* Modal Header */}
+            <div style={{ padding: '20px', borderBottom: '1px solid #e2e8f0', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <div>
+                <h2 style={{ fontSize: '16px', fontWeight: '900', color: '#1e293b', margin: 0 }}>
+                  {selectedShift.nama_shift}
+                </h2>
+                <p style={{ fontSize: '12px', color: '#64748b', margin: '2px 0 0 0' }}>
+                  {selectedShift.count} Karyawan terdaftar
+                </p>
+              </div>
+              <button onClick={() => setShowModal(false)} style={{ background: 'none', border: 'none', fontSize: '20px', cursor: 'pointer', color: '#64748b' }}>✕</button>
+            </div>
+
+            {/* Modal Body (Scrollable) */}
+            <div style={{ padding: '20px', overflowY: 'auto', flex: 1 }}>
+              {karyawanDiShift.length === 0 ? (
+                <div style={{ textAlign: 'center', color: '#94a3b8', fontSize: '13px', padding: '20px 0' }}>
+                  Tidak ada karyawan di shift ini.
+                </div>
+              ) : (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                  {karyawanDiShift.map((u, i) => (
+                    <div key={i} style={{ display: 'flex', alignItems: 'center', gap: '12px', padding: '8px 0', borderBottom: '1px dashed #f1f5f9' }}>
+                      <div style={{ width: '36px', height: '36px', borderRadius: '10px', background: '#eff6ff', color: '#2563eb', display: 'flex', justifyContent: 'center', alignItems: 'center', fontWeight: '800', fontSize: '14px' }}>
+                        {u.nama.charAt(0).toUpperCase()}
+                      </div>
+                      <div>
+                        <div style={{ fontSize: '13px', fontWeight: '700', color: '#1e293b' }}>{u.nama}</div>
+                        <div style={{ fontSize: '11px', color: '#64748b' }}>{u.nip} · {u.bagian || 'Umum'}</div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* Modal Footer */}
+            <div style={{ padding: '16px 20px', borderTop: '1px solid #e2e8f0' }}>
+              <button onClick={() => setShowModal(false)} style={{ width: '100%', padding: '12px', borderRadius: '10px', border: 'none', background: '#1e293b', color: 'white', fontWeight: 'bold', fontSize: '13px', cursor: 'pointer' }}>
+                Tutup
+              </button>
+            </div>
+            
+          </div>
+        </div>
+      )}
+
     </div>
   );
 }
