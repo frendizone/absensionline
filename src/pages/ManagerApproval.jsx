@@ -10,26 +10,26 @@ export default function ManagerApproval() {
   const [loading, setLoading] = useState(true);
   const [dataIzin, setDataIzin] = useState([]);
   const [dataLembur, setDataLembur] = useState([]);
-  const [refreshTrigger, setRefreshTrigger] = useState(0);
 
   useEffect(() => { 
     fetchData(); 
-  }, [refreshTrigger]);
+  }, []);
 
-    const fetchData = async () => {
+  const fetchData = async () => {
     setLoading(true);
     const { data: { session } } = await supabase.auth.getSession();
-    
-    // Ambil HANYA yang di-assign ke manager ini
+    if (!session) return navigate('/');
+
+    // Ambil data yang di-assign ke manager ini dan masih Pending
     const { data: izin } = await supabase.from('izin_cuti')
       .select('*, users!izin_cuti_uid_fkey(nama, nip, bagian)')
-      .eq('approver_id', session.user.id) // <-- FILTER DISINI
+      .eq('approver_id', session.user.id)
       .eq('status_manager', 'Pending')
       .order('created_at', { ascending: false });
       
     const { data: lembur } = await supabase.from('lembur')
       .select('*, users!lembur_uid_fkey(nama, nip, bagian)')
-      .eq('approver_id', session.user.id) // <-- FILTER DISINI
+      .eq('approver_id', session.user.id)
       .eq('status_manager', 'Pending')
       .order('created_at', { ascending: false });
 
@@ -40,28 +40,21 @@ export default function ManagerApproval() {
 
   const handleAction = async (table, id, action) => {
     if (!confirm(`Yakin ingin ${action === 'Disetujui' ? 'menyetujui' : 'menolak'} pengajuan ini?`)) return;
-
-    // Di dalam ManagerApproval.jsx
-
-  const handleAction = async (table, id, action) => {
-    if (!confirm(`Yakin ingin ${action === 'Disetujui' ? 'menyetujui' : 'menolak'} pengajuan ini?`)) return;
-
-    const { data: { session } } = await supabase.auth.getSession();
-
-    // Siapkan data update
-    const updateData = { status_manager: action };
     
-    // Jika disetujui, catat ID Manager-nya
+    const { data: { session } } = await supabase.auth.getSession();
+    
+    const updateData = { status_manager: action };
     if (action === 'Disetujui') {
       updateData.approved_by_manager = session.user.id;
     }
 
     const { error } = await supabase.from(table).update(updateData).eq('id', id);
-
+    
     if (error) {
       showToast('Gagal: ' + error.message, 'error');
     } else {
       showToast(`Pengajuan di-${action.toLowerCase()}!`, 'success');
+      // Hapus dari tampilan lokal agar langsung hilang
       if (table === 'izin_cuti') setDataIzin(prev => prev.filter(item => item.id !== id));
       if (table === 'lembur') setDataLembur(prev => prev.filter(item => item.id !== id));
     }
@@ -88,8 +81,8 @@ export default function ManagerApproval() {
         ) : (
           <>
             <div style={{ fontWeight: '700', color: '#2563eb', marginBottom: '4px' }}>Lembur</div>
-            <div>📅 {new Date(item.tanggal).toLocaleDateString('id-ID')} ({item.jam_mulai.substring(0,5)} - {item.jam_selesai.substring(0,5)})</div>
-            <div style={{ marginTop: '4px', fontStyle: 'italic' }}>"{item.alasan}"</div>
+            <div>📅 {new Date(item.tanggal).toLocaleDateString('id-ID')} ({item.durasi_jam} Jam)</div>
+            <div style={{ marginTop: '4px', fontStyle: 'italic' }}>"{item.keterangan}"</div>
           </>
         )}
       </div>
