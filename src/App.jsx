@@ -12,6 +12,7 @@ import AdminMasterShift from './pages/AdminMasterShift';
 import AdminShiftScheduling from './pages/AdminShiftScheduling';
 import AdminFixedShift from './pages/AdminFixedShift';
 import AdminPengguna from './pages/AdminPengguna';
+import BuatSPL from './pages/BuatSPL';
 import ManagerApproval from './pages/ManagerApproval';
 import HRDApproval from './pages/HRDApproval';
 import History from './pages/History';
@@ -39,6 +40,7 @@ export default function App() {
         <Route path="/admin/shift/scheduling" element={<AdminShiftScheduling />} />
         <Route path="/admin/shift/fixed" element={<AdminFixedShift />} />
         <Route path="/admin/pengguna" element={<AdminPengguna />} />
+        <Route path="/admin/buat-spl" element={<BuatSPL />} />
 
         <Route path="/manager/approval" element={<ManagerApproval />} />
         <Route path="/hrd/approval" element={<HRDApproval />} />
