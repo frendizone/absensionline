@@ -33,16 +33,26 @@ export default function HRDApproval() {
     setLoading(false);
   };
 
-  const handleAction = async (table, id, action) => {
+    const handleAction = async (table, id, action) => {
     if (!confirm(`Yakin ingin ${action === 'Disetujui' ? 'memverifikasi' : 'menolak'} pengajuan ini?`)) return;
+    
+    const { data: { session } } = await supabase.auth.getSession();
+    
+    const updateData = { status_hrd: action };
+    
+    // Catat ID HRD yang memverifikasi
+    if (action === 'Disetujui') {
+      updateData.verified_by_hr = session.user.id;
+    }
 
-    const { error } = await supabase.from(table).update({ status_hrd: action }).eq('id', id);
-
+    const { error } = await supabase.from(table).update(updateData).eq('id', id);
+    
     if (error) {
       showToast('Gagal: ' + error.message, 'error');
     } else {
       showToast(`Pengajuan berhasil di-${action.toLowerCase()} oleh HRD!`, 'success');
-      fetchData();
+      if (table === 'izin_cuti') setDataIzin(prev => prev.filter(item => item.id !== id));
+      if (table === 'lembur') setDataLembur(prev => prev.filter(item => item.id !== id));
     }
   };
 
