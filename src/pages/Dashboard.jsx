@@ -107,8 +107,13 @@ export default function Dashboard() {
         const { count: countLocked } = await supabase.from('users').select('*', { count: 'exact', head: true }).not('device_id', 'is', null);
         
         // Pending Approval Admin (Izin & Lembur manual)
-        const { count: countIzin } = await supabase.from('izin_cuti').select('*', { count: 'exact', head: true }).eq('status', 'Pending');
-        const { count: countLembur } = await supabase.from('lembur').select('*', { count: 'exact', head: true }).eq('status_manager', 'Pending');
+        const { count: countIzin } = await supabase.from('izin_cuti')
+          .select('*', { count: 'exact', head: true })
+          .or('status_manager.eq.Pending,status_hrd.eq.Pending'); // Jika salah satu masih pending, hitung
+
+        const { count: countLembur } = await supabase.from('lembur')
+          .select('*', { count: 'exact', head: true })
+          .or('status_manager.eq.Pending,status_hrd.eq.Pending');
 
         const hadirSet = new Set();
         let terlambat = 0;
