@@ -34,7 +34,12 @@ export default function AdminKaryawan() {
 
   const fetchData = async () => {
     setLoading(true);
-    const { data } = await supabase.from('users').select('*').order('nama');
+    // PERHATIKAN: Kita menambahkan join ke master_shift di sini
+    const { data } = await supabase
+      .from('users')
+      .select('*, master_shift(nama_shift, jam_masuk, jam_pulang)')
+      .order('nama');
+      
     if (data) setDataKaryawan(data);
     setLoading(false);
   };
@@ -70,14 +75,12 @@ export default function AdminKaryawan() {
     setFormLoading(true);
 
     if (isEdit) {
-      // Proses Edit
       const { error } = await supabase.from('users').update({
         nama: formData.nama, nip: formData.nip, bagian: formData.bagian, role: formData.role
       }).eq('id', formData.id);
       if (error) showToast('Gagal update: ' + error.message, 'error');
       else { showToast('Data diperbarui!', 'success'); setShowFormModal(false); fetchData(); }
     } else {
-      // Proses Tambah Baru
       if (!formData.password) { setFormLoading(false); return showToast('Password wajib diisi!', 'warning'); }
       const email = `${formData.nip.trim()}@agungtex.com`;
       const { data: authData, error: authError } = await supabase.auth.signUp({ email, password: formData.password });
@@ -163,14 +166,23 @@ export default function AdminKaryawan() {
                 {/* Info Karyawan */}
                 <div onClick={() => setSelectedKaryawan(u)} style={{ flex: 1, minWidth: 0, cursor: 'pointer' }}>
                   <div style={{ fontWeight: '700', fontSize: '13px', color: '#1e293b' }}>{u.nama}</div>
-                  <div style={{ fontSize: '11px', color: '#64748b', marginTop: '2px' }}>{u.nip} · {u.bagian || 'Umum'} · <span style={{ textTransform: 'capitalize' }}>{u.role}</span></div>
+                  
+                  {/* Info Divisi & Shift */}
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginTop: '4px' }}>
+                    <span style={{ fontSize: '10px', color: '#64748b', background: '#f1f5f9', padding: '2px 6px', borderRadius: '4px' }}>
+                      {u.nip} · {u.bagian || 'Umum'} · <span style={{ textTransform: 'capitalize' }}>{u.role}</span>
+                    </span>
+                    <span style={{ fontSize: '10px', color: u.master_shift ? '#0369a1' : '#94a3b8', background: u.master_shift ? '#e0f2fe' : '#f1f5f9', padding: '2px 6px', borderRadius: '4px', fontWeight: '600' }}>
+                      {u.master_shift ? `🕒 ${u.master_shift.nama_shift} (${u.master_shift.jam_masuk.substring(0,5)}-${u.master_shift.jam_pulang.substring(0,5)})` : '🕒 Belum ada shift'}
+                    </span>
+                  </div>
                 </div>
                 
-                {/* Tombol Aksi (Edit & Hapus) */}
+                {/* Tombol Aksi */}
                 <div style={{ display: 'flex', alignItems: 'center', gap: '4px', flexShrink: 0 }}>
-                  <button onClick={() => handleOpenForm(u)} style={{ background: '#eff6ff', border: 'none', color: '#2563eb', padding: '6px', borderRadius: '8px', fontSize: '12px', cursor: 'pointer' }} title="Edit Karyawan">✏️</button>
+                  <button onClick={() => handleOpenForm(u)} style={{ background: '#eff6ff', border: 'none', color: '#2563eb', padding: '6px', borderRadius: '8px', fontSize: '12px', cursor: 'pointer' }}>✏️</button>
                   {u.role !== 'admin' && (
-                    <button onClick={() => handleDeleteKaryawan(u.id, u.nama)} style={{ background: '#fef2f2', border: 'none', color: '#ef4444', padding: '6px', borderRadius: '8px', fontSize: '12px', cursor: 'pointer' }} title="Hapus Karyawan">🗑️</button>
+                    <button onClick={() => handleDeleteKaryawan(u.id, u.nama)} style={{ background: '#fef2f2', border: 'none', color: '#ef4444', padding: '6px', borderRadius: '8px', fontSize: '12px', cursor: 'pointer' }}>🗑️</button>
                   )}
                 </div>
               </div>
@@ -205,6 +217,25 @@ export default function AdminKaryawan() {
                 <span style={{ color: '#64748b' }}>Jabatan / Role</span>
                 <span style={{ fontWeight: '700', color: '#1e293b', textTransform: 'capitalize' }}>{selectedKaryawan.role}</span>
               </div>
+              
+              {/* INFO SHIFT DETAIL */}
+              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '13px' }}>
+                <span style={{ color: '#64748b' }}>Shift Default</span>
+                <span style={{ fontWeight: '700', color: selectedKaryawan.master_shift ? '#0369a1' : '#94a3b8' }}>
+                  {selectedKaryawan.master_shift 
+                    ? `${selectedKaryawan.master_shift.nama_shift}` 
+                    : 'Belum diatur'}
+                </span>
+              </div>
+              {selectedKaryawan.master_shift && (
+                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '13px' }}>
+                  <span style={{ color: '#64748b' }}>Jam Kerja</span>
+                  <span style={{ fontWeight: '700', color: '#1e293b' }}>
+                    {selectedKaryawan.master_shift.jam_masuk.substring(0,5)} - {selectedKaryawan.master_shift.jam_pulang.substring(0,5)}
+                  </span>
+                </div>
+              )}
+
               <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '13px' }}>
                 <span style={{ color: '#64748b' }}>Status Device</span>
                 <span style={{ fontWeight: '700', color: selectedKaryawan.device_id ? '#10b981' : '#ef4444' }}>
@@ -218,7 +249,7 @@ export default function AdminKaryawan() {
         </div>
       )}
 
-      {/* MODAL KELOLA DIVISI */}
+      {/* MODAL KELOLA DIVISI (Sama seperti sebelumnya) */}
       {showDivisiModal && (
         <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.5)', zIndex: 999, display: 'flex', justifyContent: 'center', alignItems: 'center', padding: '20px' }}>
           <div style={{ background: 'white', width: '100%', maxWidth: '380px', borderRadius: '20px', padding: '24px', animation: 'slideUp 0.3s ease' }}>
@@ -244,7 +275,7 @@ export default function AdminKaryawan() {
         </div>
       )}
 
-      {/* MODAL FORM TAMBAH/EDIT KARYAWAN */}
+      {/* MODAL FORM TAMBAH/EDIT KARYAWAN (Sama seperti sebelumnya) */}
       {showFormModal && (
         <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.5)', zIndex: 999, display: 'flex', justifyContent: 'center', alignItems: 'center', padding: '20px' }}>
           <div style={{ background: 'white', width: '100%', maxWidth: '380px', borderRadius: '20px', padding: '24px', animation: 'slideUp 0.3s ease' }}>
