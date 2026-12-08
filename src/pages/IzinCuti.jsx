@@ -112,7 +112,7 @@ export default function IzinCuti() {
         {/* FORM PENGAJUAN */}
         {showForm && (
           <form onSubmit={handleSubmit} style={{ background: 'white', padding: '20px', borderRadius: '16px', marginBottom: '20px', boxShadow: '0 4px 12px rgba(0,0,0,0.05)' }}>
-            <h3 style={{ fontSize: '14px', fontWeight: '700', marginBottom: '16px', color: '#1e293b' }}>Form Pengajuan</h3>
+            <h3 style={{ fontSize: '14px', fontWeight: '700', marginBottom: '16px', color: '#1e293b' }}>Form Pengajuan bosku</h3>
             
             {/* 1. JENIS */}
             <div style={{ marginBottom: '12px' }}>
