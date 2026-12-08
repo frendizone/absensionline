@@ -13,20 +13,24 @@ export default function HRDApproval() {
 
   useEffect(() => { fetchData(); }, []);
 
-  const fetchData = async () => {
+    const fetchData = async () => {
     setLoading(true);
-    // HRD melihat yang status_manager = 'Disetujui', tapi status_hrd masih 'Pending'
-    const { data: izin } = await supabase.from('izin_cuti')
-      .select('*, users(nama, nip, bagian)')
-      .eq('status_manager', 'Disetujui')
-      .eq('status_hrd', 'Pending')
+    
+    // HRD mencari data yang SUDAH disetujui Manager, tapi BELUM diverifikasi HRD
+    const { data: izin, error: errIzin } = await supabase.from('izin_cuti')
+      .select('*, users!izin_cuti_uid_fkey(nama, nip, bagian)')
+      .eq('status_manager', 'Disetujui') // <-- Manager menyimpan ini
+      .eq('status_hrd', 'Pending')       // <-- HRD belum memproses
       .order('created_at', { ascending: false });
       
-    const { data: lembur } = await supabase.from('lembur')
-      .select('*, users(nama, nip, bagian)')
+    const { data: lembur, error: errLembur } = await supabase.from('lembur')
+      .select('*, users!lembur_uid_fkey(nama, nip, bagian)')
       .eq('status_manager', 'Disetujui')
       .eq('status_hrd', 'Pending')
       .order('created_at', { ascending: false });
+
+    if (errIzin) console.log("Error Izin:", errIzin);
+    if (errLembur) console.log("Error Lembur:", errLembur);
 
     if (izin) setDataIzin(izin);
     if (lembur) setDataLembur(lembur);
