@@ -15,6 +15,7 @@ import AdminFixedShift from './pages/AdminFixedShift';
 import AdminPengguna from './pages/AdminPengguna';
 import AdminDivisi from './pages/AdminDivisi';
 import AdminSettings from './pages/AdminSettings';
+import AdminImportExport from './pages/AdminImportExport';
 import BuatSPL from './pages/BuatSPL';
 import ManagerApproval from './pages/ManagerApproval';
 import HRDApproval from './pages/HRDApproval';
@@ -48,6 +49,7 @@ export default function App() {
         <Route path="/admin/shift/fixed" element={<AdminFixedShift />} />
         <Route path="/admin/pengguna" element={<AdminPengguna />} />
         <Route path="/admin/buat-spl" element={<BuatSPL />} />
+        <Route path="/admin/karyawan/import-export" element={<AdminImportExport />} />
 
         <Route path="/manager/approval" element={<ManagerApproval />} />
         <Route path="/hrd/approval" element={<HRDApproval />} />

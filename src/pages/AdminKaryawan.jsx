@@ -146,14 +146,11 @@ export default function AdminKaryawan() {
       <ToastContainer toasts={toasts} />
 
       {/* HEADER */}
-      <div style={{ background: 'linear-gradient(135deg, #0f2b5b 0%, #1e4a9e 100%)', padding: '24px 20px', color: 'white', borderBottomLeftRadius: '24px', borderBottomRightRadius: '24px', display: 'flex', alignItems: 'center', gap: '12px' }}>
-        <button onClick={() => navigate('/dashboard')} style={{ background: 'rgba(255,255,255,0.2)', border: 'none', color: 'white', width: '36px', height: '36px', borderRadius: '10px', cursor: 'pointer', fontSize: '16px' }}>←</button>
-        <div style={{ flex: 1 }}>
-          <h1 style={{ fontSize: '18px', fontWeight: '900', margin: 0 }}>Data Karyawan</h1>
-          <p style={{ fontSize: '12px', opacity: 0.8, margin: '2px 0 0 0' }}>Data pribadi & kepegawaian</p>
-        </div>
-        <button onClick={() => navigate('/admin/karyawan/tambah')} style={{ background: '#10b981', border: 'none', color: 'white', padding: '8px 12px', borderRadius: '8px', fontWeight: 'bold', cursor: 'pointer', fontSize: '12px' }}>+ Tambah</button>
-      </div>
+      <div style={{ display: 'flex', gap: '6px' }}>
+  {/* Tambahkan tombol ini */}
+  <button onClick={() => navigate('/admin/karyawan/import-export')} style={{ background: '#3b82f6', border: 'none', color: 'white', padding: '8px 12px', borderRadius: '8px', fontWeight: 'bold', cursor: 'pointer', fontSize: '12px' }}>📥 Import</button>
+  <button onClick={() => navigate('/admin/karyawan/tambah')} style={{ background: '#10b981', border: 'none', color: 'white', padding: '8px 12px', borderRadius: '8px', fontWeight: 'bold', cursor: 'pointer', fontSize: '12px' }}>+ Tambah</button>
+</div>
 
       <div style={{ padding: '20px' }}>
         {/* STATISTIK */}
