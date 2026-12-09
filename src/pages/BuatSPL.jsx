@@ -25,11 +25,11 @@ export default function BuatSPL() {
 
   useEffect(() => {
     const fetchData = async () => {
-      const { data: users } = await supabase.from('users').select('id, nama, nip, role, bagian').order('nama');
-      if (users) {
-        setDataKaryawan(users.filter(u => u.role !== 'admin' && u.role !== 'manager' && u.role !== 'hr'));
-        setManagers(users.filter(u => u.role === 'manager'));
-      }
+    const { data: users } = await supabase.from('users').select('id, nama, nip, role, bagian, jabatan').eq('is_active', true).order('nama');
+  if (users) {
+    setDataKaryawan(users.filter(u => u.role !== 'admin' && u.role !== 'manager' && u.role !== 'hr'));
+    setManagers(users.filter(u => u.role === 'manager')); // manager aktif
+}
       setLoading(false);
     };
     fetchData();

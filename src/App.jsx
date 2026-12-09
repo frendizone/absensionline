@@ -4,6 +4,7 @@ import Dashboard from './pages/Dashboard';
 import Attendance from './pages/Attendance';
 import AdminRekap from './pages/AdminRekap';
 import AdminKaryawan from './pages/AdminKaryawan';
+import AdminKaryawanForm from './pages/AdminKaryawanForm';
 import AdminApproval from './pages/AdminApproval';
 import AdminJadwal from './pages/AdminJadwal';
 import AdminManajemenShift from './pages/AdminManajemenShift';
@@ -31,6 +32,9 @@ export default function App() {
         
         <Route path="/admin/rekap" element={<AdminRekap />} />
         <Route path="/admin/karyawan" element={<AdminKaryawan />} />
+        <Route path="/admin/karyawan/tambah" element={<AdminKaryawanForm />} />
+        <Route path="/admin/karyawan/edit/:id" element={<AdminKaryawanForm />} />
+        
         <Route path="/admin/approval" element={<AdminApproval />} />
         <Route path="/admin/jadwal" element={<AdminJadwal />} />
         <Route path="/admin/shift" element={<AdminManajemenShift />} />

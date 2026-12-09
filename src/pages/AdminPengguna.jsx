@@ -20,7 +20,9 @@ export default function AdminPengguna() {
 
   const fetchData = async () => {
     setLoading(true);
-    const { data } = await supabase.from('users').select('id, nip, nama, role, device_id').order('nama');
+    const { data } = await supabase.from('users')
+  .select('id, nip, nama, role, device_id, is_active, jabatan, bagian')
+  .order('nama');
     if (data) setUsers(data);
     setLoading(false);
   };
@@ -82,8 +84,13 @@ export default function AdminPengguna() {
                 <div style={{ width: '42px', height: '42px', borderRadius: '12px', background: 'linear-gradient(135deg, #3b82f6, #1e40af)', display: 'flex', justifyContent: 'center', alignItems: 'center', color: 'white', fontWeight: '800', fontSize: '16px', flexShrink: 0 }}>{u.nama?.charAt(0).toUpperCase()}</div>
                 
                 <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ fontWeight: '700', fontSize: '13px', color: '#1e293b' }}>{u.nama}</div>
-                  <div style={{ fontSize: '11px', color: '#64748b', marginTop: '2px' }}>{u.nip} · <span style={{ textTransform: 'capitalize' }}>{u.role}</span></div>
+                  <div style={{ fontWeight: '700', fontSize: '13px', color: '#1e293b', display: 'flex', alignItems: 'center', gap: '6px' }}>
+  {u.nama}
+  {u.is_active === false && <span style={{ fontSize: '9px', background: '#fee2e2', color: '#991b1b', padding: '2px 6px', borderRadius: '4px' }}>NONAKTIF</span>}
+</div>
+<div style={{ fontSize: '11px', color: '#64748b', marginTop: '2px' }}>
+  {u.nip} · {u.jabatan || u.bagian || '-'} · <span style={{ textTransform: 'capitalize' }}>{u.role}</span>
+</div>
                 </div>
                 
                 <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexShrink: 0 }}>
@@ -92,7 +99,7 @@ export default function AdminPengguna() {
 
                   {/* Status Device & Reset */}
                   <div style={{ padding: '4px 8px', borderRadius: '8px', fontSize: '10px', fontWeight: '700', background: u.device_id ? '#d1fae5' : '#fee2e2', color: u.device_id ? '#065f46' : '#991b1b' }}>{u.device_id ? '🔒' : '🔓'}</div>
-                  {u.device_id && <button onClick={() => handleResetDevice(u.id, u.nama)} style={{ background: '#fee2e2', border: 'none', color: '#ef4444', padding: '4px 8px', borderRadius: '8px', fontSize: '10px', fontWeight: '700', cursor: 'pointer' }}>Reset</button>}
+                  {u.device_id && u.is_active !== false && <button onClick={() => handleResetDevice(u.id, u.nama)} style={{ background: '#fee2e2', border: 'none', color: '#ef4444', padding: '4px 8px', borderRadius: '8px', fontSize: '10px', fontWeight: '700', cursor: 'pointer' }}>Reset</button>}
                 </div>
               </div>
             ))}

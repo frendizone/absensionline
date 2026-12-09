@@ -30,9 +30,9 @@ export default function AdminRekap() {
   const fetchData = async () => {
     setLoading(true);
     const { data, error } = await supabase.from('absensi')
-      .select('*, users(nama, nip, bagian)')
-      .order('waktu', { ascending: false })
-      .limit(500);
+  .select('*, users(nama, nip, bagian, is_active, jabatan)')  // ⬅️ tambah field
+  .order('waktu', { ascending: false })
+  .limit(500);
     
     if (!error && data) setDataAbsensi(data);
     setLoading(false);
@@ -212,9 +212,14 @@ export default function AdminRekap() {
                         {items.map((h, i) => (
                           <tr key={i} style={{ borderBottom: '1px solid #f1f5f9' }}>
                             <td style={{ padding: '10px 12px' }}>
-                              <div style={{ fontWeight: '700', color: '#1e293b' }}>{h.users?.nama || '-'}</div>
-                              <div style={{ fontSize: '10px', color: '#94a3b8' }}>{h.users?.nip}</div>
-                            </td>
+  <div style={{ fontWeight: '700', color: '#1e293b', display: 'flex', alignItems: 'center', gap: '4px' }}>
+    {h.users?.nama || '-'}
+    {h.users?.is_active === false && (
+      <span style={{ fontSize: '8px', background: '#fee2e2', color: '#991b1b', padding: '1px 4px', borderRadius: '3px' }}>NONAKTIF</span>
+    )}
+  </div>
+  <div style={{ fontSize: '10px', color: '#94a3b8' }}>{h.users?.nip}</div>
+</td>
                             <td style={{ padding: '10px 12px', color: '#475569' }}>{h.users?.bagian || 'Umum'}</td>
                             <td style={{ padding: '10px 12px', color: '#475569', fontWeight: '600' }}>
                               {new Date(h.waktu).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })}

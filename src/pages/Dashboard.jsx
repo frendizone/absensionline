@@ -98,7 +98,9 @@ export default function Dashboard() {
       // 3. Data Khusus Admin
       if (profile.role === 'admin') {
         const todayStr = new Date().toISOString().split('T')[0];
-        const { count: countKaryawan } = await supabase.from('users').select('*', { count: 'exact', head: true });
+        const { count: countKaryawan } = await supabase.from('users')
+  .select('*', { count: 'exact', head: true })
+  .eq('is_active', true);
         
         const { data: absensiHariIni } = await supabase.from('absensi')
           .select('*, users(nip)')

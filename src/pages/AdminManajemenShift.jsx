@@ -23,8 +23,7 @@ export default function AdminManajemenShift() {
     // Ambil master shift
     const { data: shifts } = await supabase.from('master_shift').select('id, nama_shift');
     // Ambil data user lengkap dengan nama, nip, dan bagian
-    const { data: users } = await supabase.from('users').select('id, nama, nip, bagian, default_shift_id');
-
+    const { data: users } = await supabase.from('users').select('id, nama, nip, bagian, jabatan, default_shift_id').eq('is_active', true);
     if (shifts && users) {
       setAllUsers(users);
 
@@ -206,7 +205,7 @@ export default function AdminManajemenShift() {
                       </div>
                       <div>
                         <div style={{ fontSize: '13px', fontWeight: '700', color: '#1e293b' }}>{u.nama}</div>
-                        <div style={{ fontSize: '11px', color: '#64748b' }}>{u.nip} · {u.bagian || 'Umum'}</div>
+                        <div style={{ fontSize: '11px', color: '#64748b' }}>{u.nip} · {u.jabatan || u.bagian || 'Umum'}</div>
                       </div>
                     </div>
                   ))}

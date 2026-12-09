@@ -24,7 +24,7 @@ export default function AdminShiftScheduling() {
 
   const fetchData = async () => {
     setLoading(true);
-    const { data: users } = await supabase.from('users').select('id, nama, nip, bagian').order('nama');
+    const { data: users } = await supabase.from('users').select('id, nama, nip, bagian, jabatan').eq('is_active', true).order('nama');
     const { data: shifts } = await supabase.from('master_shift').select('*').order('jam_masuk');
     if (users) setDataKaryawan(users);
     if (shifts) setMasterShift(shifts);
@@ -153,7 +153,7 @@ export default function AdminShiftScheduling() {
                     <input type="checkbox" checked={selectedKaryawanIds.includes(u.id)} onChange={() => handleToggleKaryawan(u.id)} style={{ width: '16px', height: '16px', cursor: 'pointer' }} />
                     <div>
                       <div style={{ fontWeight: '600', color: '#334155' }}>{u.nama}</div>
-                      <div style={{ fontSize: '10px', color: '#94a3b8' }}>{u.nip} · {u.bagian}</div>
+                      <div style={{ fontSize: '10px', color: '#94a3b8' }}>{u.nip} · {u.bagian}{u.jabatan && ` · ${u.jabatan}`}</div>
                     </div>
                   </label>
                 ))}
