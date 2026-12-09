@@ -39,21 +39,33 @@ export default function AdminPengguna() {
     if (!newPassword || newPassword.length < 6) return showToast('Password minimal 6 karakter!', 'warning');
     setPassLoading(true);
 
-    // CATATAN: Untuk mengubah password user lain, Supabase membutuhkan akses Admin (Service Role).
-    // Jika menggunakan Anon Key di frontend, fungsi ini mungkin akan gagal karena alasan keamanan.
-    // Solusi aman: Gunakan Supabase Edge Functions untuk menghandle update password ini.
     
-    const { error } = await supabase.auth.admin.updateUserById(selectedUser.id, { password: newPassword });
+    const handleChangePassword = async (e) => {
+  e.preventDefault();
+  if (!newPassword || newPassword.length < 6) {
+    return showToast('Password minimal 6 karakter!', 'warning');
+  }
+  setPassLoading(true);
 
-    if (error) {
-      showToast('Gagal ubah password: ' + error.message, 'error');
-    } else {
-      showToast('Password berhasil diubah!', 'success');
-      setShowPassModal(false);
-      setNewPassword('');
-    }
-    setPassLoading(false);
-  };
+  const { data: fnResult, error: fnErr } = await supabase.functions.invoke(
+    'admin-update-password',
+    { body: { user_id: selectedUser.id, password: newPassword } }
+  );
+
+  setPassLoading(false);
+
+  if (fnErr || fnResult?.error) {
+    showToast(
+      'Gagal ubah password: ' + (fnErr?.message || fnResult?.error),
+      'error'
+    );
+    return;
+  }
+
+  showToast('Password berhasil diubah!', 'success');
+  setShowPassModal(false);
+  setNewPassword('');
+};
 
   const filteredUsers = useMemo(() =>
     users.filter(u => !search || u.nama.toLowerCase().includes(search.toLowerCase()) || u.nip.includes(search)),
