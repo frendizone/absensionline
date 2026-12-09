@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '../lib/supabaseClient';
 import { useToast, ToastContainer } from '../components/Toast';
@@ -8,6 +8,8 @@ export default function AdminSettings() {
   const { toasts, showToast } = useToast();
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const mapRef = useRef(null);
+  const markerRef = useRef(null);
 
   // State Form
   const [form, setForm] = useState({
@@ -15,8 +17,8 @@ export default function AdminSettings() {
     jam_pulang_batas: '16:00',
     radius_kantor: 30,
     toleransi_terlambat: 0,
-    lat_kantor: '',
-    lng_kantor: ''
+    lat_kantor: '-7.5448118',
+    lng_kantor: '110.8914142'
   });
 
   useEffect(() => {
@@ -30,7 +32,6 @@ export default function AdminSettings() {
     if (!error && data) {
       const settingsMap = {};
       data.forEach(item => {
-        // Parse JSON jika valuenya string (karena disimpan sebagai JSONB)
         settingsMap[item.key] = typeof item.value === 'string' ? JSON.parse(item.value) : item.value;
       });
       
@@ -46,11 +47,89 @@ export default function AdminSettings() {
     setForm(prev => ({ ...prev, [key]: value }));
   };
 
+  // --- LOGIKA PETA LEAFLET ---
+  useEffect(() => {
+    // Jika library leaflet belum ada di window, muat via CDN
+    if (!window.L) {
+      const link = document.createElement('link');
+      link.rel = 'stylesheet';
+      link.href = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css';
+      document.head.appendChild(link);
+
+      const script = document.createElement('script');
+      script.src = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js';
+      script.async = true;
+      script.onload = () => initMap();
+      document.head.appendChild(script);
+    } else {
+      initMap();
+    }
+
+    function initMap() {
+      if (mapRef.current && !window.mapInstance) {
+        // Ambil koordinat dari form
+        const lat = parseFloat(form.lat_kantor) || -7.5448118;
+        const lng = parseFloat(form.lng_kantor) || 110.8914142;
+
+        // Inisialisasi Peta
+        window.mapInstance = window.L.map(mapRef.current).setView([lat, lng], 16);
+        
+        window.L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+          attribution: '© OpenStreetMap'
+        }).addTo(window.mapInstance);
+
+        // Buat Marker (Pin)
+        markerRef.current = window.L.marker([lat, lng], { draggable: true }).addTo(window.mapInstance);
+
+        // Event saat Marker digeser
+        markerRef.current.on('dragend', function (e) {
+          const position = markerRef.current.getLatLng();
+          setForm(prev => ({
+            ...prev,
+            lat_kantor: position.lat.toString(),
+            lng_kantor: position.lng.toString()
+          }));
+        });
+
+        // Event saat Peta diklik
+        window.mapInstance.on('click', function (e) {
+          const { lat, lng } = e.latlng;
+          markerRef.current.setLatLng([lat, lng]);
+          setForm(prev => ({
+            ...prev,
+            lat_kantor: lat.toString(),
+            lng_kantor: lng.toString()
+          }));
+        });
+      }
+    }
+
+    // Cleanup function saat komponen unmount
+    return () => {
+      if (window.mapInstance) {
+        window.mapInstance.remove();
+        window.mapInstance = null;
+      }
+    };
+  }, []); // Hanya jalankan sekali saat mount
+
+  // Fungsi untuk memindahkan peta jika input manual diubah
+  const handleCoordinateChange = (key, value) => {
+    handleChange(key, value);
+    if (window.mapInstance && markerRef.current) {
+      const lat = key === 'lat_kantor' ? parseFloat(value) : parseFloat(form.lat_kantor);
+      const lng = key === 'lng_kantor' ? parseFloat(value) : parseFloat(form.lng_kantor);
+      if (!isNaN(lat) && !isNaN(lng)) {
+        markerRef.current.setLatLng([lat, lng]);
+        window.mapInstance.panTo([lat, lng]);
+      }
+    }
+  };
+
   const handleSave = async (e) => {
     e.preventDefault();
     setSaving(true);
 
-    // Siapkan payload untuk di-upsert
     const payload = [
       { key: 'jam_masuk_batas', value: JSON.stringify(form.jam_masuk_batas) },
       { key: 'jam_pulang_batas', value: JSON.stringify(form.jam_pulang_batas) },
@@ -70,24 +149,16 @@ export default function AdminSettings() {
     }
   };
 
-  // --- FUNGSI BACKUP DATA (EXPORT JSON) ---
   const handleBackup = async () => {
     if (!confirm('Download backup data aplikasi? (Hanya mengambil sampel 1000 data absensi terakhir)')) return;
     
     setSaving(true);
     try {
-      // Ambil sampel data (sesuaikan dengan kebutuhan bisnis Anda)
       const { data: users } = await supabase.from('users').select('*');
       const { data: shifts } = await supabase.from('master_shift').select('*');
       const { data: absensi } = await supabase.from('absensi').select('*').limit(1000).order('waktu', { ascending: false });
       
-      const backupData = {
-        exported_at: new Date().toISOString(),
-        users,
-        master_shift: shifts,
-        absensi_sample: absensi
-      };
-
+      const backupData = { exported_at: new Date().toISOString(), users, master_shift: shifts, absensi_sample: absensi };
       const blob = new Blob([JSON.stringify(backupData, null, 2)], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
@@ -136,24 +207,33 @@ export default function AdminSettings() {
           <div style={{ marginBottom: '24px' }}>
             <label style={labelStyle}>Toleransi Keterlambatan (Menit)</label>
             <input type="number" min="0" value={form.toleransi_terlambat} onChange={e => handleChange('toleransi_terlambat', e.target.value)} style={inputStyle} />
-            <p style={{ fontSize: '10px', color: '#94a3b8', margin: '4px 0 0 0' }}>*Contoh: Jika jam masuk 08:00 dan toleransi 15 menit, absen jam 08:14 masih dianggap Tepat Waktu.</p>
+            <p style={{ fontSize: '10px', color: '#94a3b8', margin: '4px 0 0 0' }}>*Absen jam 08:14 dengan toleransi 15 menit tetap dianggap Tepat Waktu.</p>
           </div>
 
-          <h3 style={{ fontSize: '13px', fontWeight: '800', color: '#1e293b', margin: '0 0 16px 0', borderBottom: '1px solid #f1f5f9', paddingBottom: '8px' }}>📍 Lokasi Kantor</h3>
+          <h3 style={{ fontSize: '13px', fontWeight: '800', color: '#1e293b', margin: '0 0 16px 0', borderBottom: '1px solid #f1f5f9', paddingBottom: '8px' }}>📍 Lokasi Kantor (Peta)</h3>
           
           <div style={{ marginBottom: '16px' }}>
             <label style={labelStyle}>Radius Maksimal (Meter)</label>
             <input type="number" value={form.radius_kantor} onChange={e => handleChange('radius_kantor', e.target.value)} style={inputStyle} />
           </div>
 
+          {/* PETA INTERAKTIF */}
+          <div style={{ marginBottom: '16px' }}>
+            <label style={labelStyle}>Geser Pin atau Klik Peta untuk Set Lokasi:</label>
+            <div 
+              ref={mapRef} 
+              style={{ width: '100%', height: '220px', borderRadius: '12px', border: '1px solid #cbd5e1', zIndex: 0 }} 
+            />
+          </div>
+
           <div style={{ display: 'flex', gap: '10px', marginBottom: '24px' }}>
             <div style={{ flex: 1 }}>
               <label style={labelStyle}>Latitude</label>
-              <input type="text" value={form.lat_kantor} onChange={e => handleChange('lat_kantor', e.target.value)} style={inputStyle} placeholder="-7.54..." />
+              <input type="text" value={form.lat_kantor} onChange={e => handleCoordinateChange('lat_kantor', e.target.value)} style={inputStyle} />
             </div>
             <div style={{ flex: 1 }}>
               <label style={labelStyle}>Longitude</label>
-              <input type="text" value={form.lng_kantor} onChange={e => handleChange('lng_kantor', e.target.value)} style={inputStyle} placeholder="110.89..." />
+              <input type="text" value={form.lng_kantor} onChange={e => handleCoordinateChange('lng_kantor', e.target.value)} style={inputStyle} />
             </div>
           </div>
 
