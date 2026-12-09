@@ -47,24 +47,47 @@ export default function AdminPengguna() {
   }
   setPassLoading(true);
 
-  const { data: fnResult, error: fnErr } = await supabase.functions.invoke(
-    'admin-update-password',
-    { body: { user_id: selectedUser.id, password: newPassword } }
-  );
+  try {
+    // 1. Ambil session secara eksplisit
+    const { data: { session }, error: sessionErr } = await supabase.auth.getSession();
+    if (sessionErr || !session) {
+      showToast('Session habis. Silakan login ulang.', 'error');
+      setPassLoading(false);
+      return;
+    }
 
-  setPassLoading(false);
-
-  if (fnErr || fnResult?.error) {
-    showToast(
-      'Gagal ubah password: ' + (fnErr?.message || fnResult?.error),
-      'error'
+    // 2. Panggil Edge Function dengan header Authorization eksplisit
+    const { data: fnResult, error: fnErr } = await supabase.functions.invoke(
+      'admin-update-password',
+      {
+        body: { user_id: selectedUser.id, password: newPassword },
+        headers: {
+          Authorization: `Bearer ${session.access_token}`,
+        },
+      }
     );
-    return;
-  }
 
-  showToast('Password berhasil diubah!', 'success');
-  setShowPassModal(false);
-  setNewPassword('');
+    setPassLoading(false);
+
+    if (fnErr) {
+      // Log detail untuk debugging
+      console.error('Edge Function error:', fnErr);
+      showToast('Gagal ubah password: ' + fnErr.message, 'error');
+      return;
+    }
+    if (fnResult?.error) {
+      showToast('Gagal ubah password: ' + fnResult.error, 'error');
+      return;
+    }
+
+    showToast('Password berhasil diubah!', 'success');
+    setShowPassModal(false);
+    setNewPassword('');
+  } catch (err) {
+    setPassLoading(false);
+    console.error('Unexpected error:', err);
+    showToast('Terjadi kesalahan: ' + err.message, 'error');
+  }
 };
 
   const filteredUsers = useMemo(() =>
