@@ -81,22 +81,31 @@ export default function Attendance() {
       let currentSettings = { lat: -7.5448118, lng: 110.8914142, radius: 30, jamMasuk: '08:00', jamPulang: '16:00', toleransi: 0 };
       
       const { data: settingsData } = await supabase.from('app_settings').select('*');
-      if (settingsData) {
-        const map = {};
-        settingsData.forEach(item => {
-          map[item.key] = typeof item.value === 'string' ? JSON.parse(item.value) : item.value;
-        });
-        
-        currentSettings = {
-          lat: parseFloat(map.lat_kantor) || currentSettings.lat,
-          lng: parseFloat(map.lng_kantor) || currentSettings.lng,
-          radius: parseInt(map.radius_kantor) || currentSettings.radius,
-          jamMasuk: map.jam_masuk_batas || currentSettings.jamMasuk,
-          jamPulang: map.jam_pulang_batas || currentSettings.jamPulang,
-          toleransi: parseInt(map.toleransi_terlambat) || currentSettings.toleransi,
-        };
-        setSettings(currentSettings);
+if (settingsData) {
+  const map = {};
+  settingsData.forEach(item => {
+    // SAFE PARSE
+    let parsedValue = item.value;
+    if (typeof item.value === 'string') {
+      try {
+        parsedValue = JSON.parse(item.value);
+      } catch (e) {
+        parsedValue = item.value;
       }
+    }
+    map[item.key] = parsedValue;
+  });
+  
+  currentSettings = {
+    lat: parseFloat(map.lat_kantor) || currentSettings.lat,
+    lng: parseFloat(map.lng_kantor) || currentSettings.lng,
+    radius: parseInt(map.radius_kantor) || currentSettings.radius,
+    jamMasuk: map.jam_masuk_batas || currentSettings.jamMasuk,
+    jamPulang: map.jam_pulang_batas || currentSettings.jamPulang,
+    toleransi: parseInt(map.toleransi_terlambat) || currentSettings.toleransi,
+  };
+  setSettings(currentSettings);
+}
 
       await fetchAbsen(session.user.id);
 

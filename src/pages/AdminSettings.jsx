@@ -26,22 +26,31 @@ export default function AdminSettings() {
   }, []);
 
   const fetchSettings = async () => {
-    setLoading(true);
-    const { data, error } = await supabase.from('app_settings').select('*');
+  setLoading(true);
+  const { data, error } = await supabase.from('app_settings').select('*');
+  
+  if (!error && data) {
+    const settingsMap = {};
+    data.forEach(item => {
+      // SAFE PARSE
+      let parsedValue = item.value;
+      if (typeof item.value === 'string') {
+        try {
+          parsedValue = JSON.parse(item.value);
+        } catch (e) {
+          parsedValue = item.value; // Jika gagal, pakai string aslinya
+        }
+      }
+      settingsMap[item.key] = parsedValue;
+    });
     
-    if (!error && data) {
-      const settingsMap = {};
-      data.forEach(item => {
-        settingsMap[item.key] = typeof item.value === 'string' ? JSON.parse(item.value) : item.value;
-      });
-      
-      setForm(prev => ({
-        ...prev,
-        ...settingsMap
-      }));
-    }
-    setLoading(false);
-  };
+    setForm(prev => ({
+      ...prev,
+      ...settingsMap
+    }));
+  }
+  setLoading(false);
+};
 
   const handleChange = (key, value) => {
     setForm(prev => ({ ...prev, [key]: value }));
