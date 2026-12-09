@@ -1,0 +1,182 @@
+import { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { supabase } from '../lib/supabaseClient';
+import { useToast, ToastContainer } from '../components/Toast';
+
+export default function AdminSettings() {
+  const navigate = useNavigate();
+  const { toasts, showToast } = useToast();
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+
+  // State Form
+  const [form, setForm] = useState({
+    jam_masuk_batas: '08:00',
+    jam_pulang_batas: '16:00',
+    radius_kantor: 30,
+    toleransi_terlambat: 0,
+    lat_kantor: '',
+    lng_kantor: ''
+  });
+
+  useEffect(() => {
+    fetchSettings();
+  }, []);
+
+  const fetchSettings = async () => {
+    setLoading(true);
+    const { data, error } = await supabase.from('app_settings').select('*');
+    
+    if (!error && data) {
+      const settingsMap = {};
+      data.forEach(item => {
+        // Parse JSON jika valuenya string (karena disimpan sebagai JSONB)
+        settingsMap[item.key] = typeof item.value === 'string' ? JSON.parse(item.value) : item.value;
+      });
+      
+      setForm(prev => ({
+        ...prev,
+        ...settingsMap
+      }));
+    }
+    setLoading(false);
+  };
+
+  const handleChange = (key, value) => {
+    setForm(prev => ({ ...prev, [key]: value }));
+  };
+
+  const handleSave = async (e) => {
+    e.preventDefault();
+    setSaving(true);
+
+    // Siapkan payload untuk di-upsert
+    const payload = [
+      { key: 'jam_masuk_batas', value: JSON.stringify(form.jam_masuk_batas) },
+      { key: 'jam_pulang_batas', value: JSON.stringify(form.jam_pulang_batas) },
+      { key: 'radius_kantor', value: JSON.stringify(Number(form.radius_kantor)) },
+      { key: 'toleransi_terlambat', value: JSON.stringify(Number(form.toleransi_terlambat)) },
+      { key: 'lat_kantor', value: JSON.stringify(form.lat_kantor) },
+      { key: 'lng_kantor', value: JSON.stringify(form.lng_kantor) }
+    ];
+
+    const { error } = await supabase.from('app_settings').upsert(payload, { onConflict: 'key' });
+
+    setSaving(false);
+    if (error) {
+      showToast('Gagal menyimpan pengaturan: ' + error.message, 'error');
+    } else {
+      showToast('Pengaturan aplikasi berhasil disimpan!', 'success');
+    }
+  };
+
+  // --- FUNGSI BACKUP DATA (EXPORT JSON) ---
+  const handleBackup = async () => {
+    if (!confirm('Download backup data aplikasi? (Hanya mengambil sampel 1000 data absensi terakhir)')) return;
+    
+    setSaving(true);
+    try {
+      // Ambil sampel data (sesuaikan dengan kebutuhan bisnis Anda)
+      const { data: users } = await supabase.from('users').select('*');
+      const { data: shifts } = await supabase.from('master_shift').select('*');
+      const { data: absensi } = await supabase.from('absensi').select('*').limit(1000).order('waktu', { ascending: false });
+      
+      const backupData = {
+        exported_at: new Date().toISOString(),
+        users,
+        master_shift: shifts,
+        absensi_sample: absensi
+      };
+
+      const blob = new Blob([JSON.stringify(backupData, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `backup_absensi_${new Date().toISOString().split('T')[0]}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      
+      showToast('Backup berhasil diunduh', 'success');
+    } catch (err) {
+      showToast('Gagal backup: ' + err.message, 'error');
+    }
+    setSaving(false);
+  };
+
+  if (loading) return <div style={{ textAlign: 'center', padding: '40px', color: '#64748b' }}>Memuat...</div>;
+
+  return (
+    <div style={{ minHeight: '100dvh', backgroundColor: '#f4f7fb', fontFamily: 'Inter, sans-serif', maxWidth: '480px', margin: '0 auto', paddingBottom: '24px' }}>
+      <ToastContainer toasts={toasts} />
+
+      {/* HEADER */}
+      <div style={{ background: 'linear-gradient(135deg, #0f2b5b 0%, #1e4a9e 100%)', padding: '24px 20px', color: 'white', borderBottomLeftRadius: '24px', borderBottomRightRadius: '24px', display: 'flex', alignItems: 'center', gap: '12px' }}>
+        <button onClick={() => navigate('/dashboard')} style={{ background: 'rgba(255,255,255,0.2)', border: 'none', color: 'white', width: '36px', height: '36px', borderRadius: '10px', cursor: 'pointer', fontSize: '16px' }}>←</button>
+        <div>
+          <h1 style={{ fontSize: '18px', fontWeight: '900', margin: 0 }}>Pengaturan Aplikasi</h1>
+          <p style={{ fontSize: '12px', opacity: 0.8, margin: '2px 0 0 0' }}>Konfigurasi absensi & sistem</p>
+        </div>
+      </div>
+
+      <div style={{ padding: '20px' }}>
+        <form onSubmit={handleSave} style={{ background: 'white', padding: '20px', borderRadius: '16px', boxShadow: '0 4px 12px rgba(0,0,0,0.05)', marginBottom: '20px' }}>
+          <h3 style={{ fontSize: '13px', fontWeight: '800', color: '#1e293b', margin: '0 0 16px 0', borderBottom: '1px solid #f1f5f9', paddingBottom: '8px' }}>⏱️ Aturan Waktu</h3>
+          
+          <div style={{ display: 'flex', gap: '10px', marginBottom: '16px' }}>
+            <div style={{ flex: 1 }}>
+              <label style={labelStyle}>Batas Jam Masuk</label>
+              <input type="time" value={form.jam_masuk_batas} onChange={e => handleChange('jam_masuk_batas', e.target.value)} style={inputStyle} />
+            </div>
+            <div style={{ flex: 1 }}>
+              <label style={labelStyle}>Batas Jam Pulang</label>
+              <input type="time" value={form.jam_pulang_batas} onChange={e => handleChange('jam_pulang_batas', e.target.value)} style={inputStyle} />
+            </div>
+          </div>
+
+          <div style={{ marginBottom: '24px' }}>
+            <label style={labelStyle}>Toleransi Keterlambatan (Menit)</label>
+            <input type="number" min="0" value={form.toleransi_terlambat} onChange={e => handleChange('toleransi_terlambat', e.target.value)} style={inputStyle} />
+            <p style={{ fontSize: '10px', color: '#94a3b8', margin: '4px 0 0 0' }}>*Contoh: Jika jam masuk 08:00 dan toleransi 15 menit, absen jam 08:14 masih dianggap Tepat Waktu.</p>
+          </div>
+
+          <h3 style={{ fontSize: '13px', fontWeight: '800', color: '#1e293b', margin: '0 0 16px 0', borderBottom: '1px solid #f1f5f9', paddingBottom: '8px' }}>📍 Lokasi Kantor</h3>
+          
+          <div style={{ marginBottom: '16px' }}>
+            <label style={labelStyle}>Radius Maksimal (Meter)</label>
+            <input type="number" value={form.radius_kantor} onChange={e => handleChange('radius_kantor', e.target.value)} style={inputStyle} />
+          </div>
+
+          <div style={{ display: 'flex', gap: '10px', marginBottom: '24px' }}>
+            <div style={{ flex: 1 }}>
+              <label style={labelStyle}>Latitude</label>
+              <input type="text" value={form.lat_kantor} onChange={e => handleChange('lat_kantor', e.target.value)} style={inputStyle} placeholder="-7.54..." />
+            </div>
+            <div style={{ flex: 1 }}>
+              <label style={labelStyle}>Longitude</label>
+              <input type="text" value={form.lng_kantor} onChange={e => handleChange('lng_kantor', e.target.value)} style={inputStyle} placeholder="110.89..." />
+            </div>
+          </div>
+
+          <button type="submit" disabled={saving} style={{ width: '100%', padding: '14px', borderRadius: '10px', border: 'none', background: '#2563eb', color: 'white', fontWeight: 'bold', cursor: saving ? 'not-allowed' : 'pointer', fontSize: '14px' }}>
+            {saving ? 'Menyimpan...' : '💾 Simpan Pengaturan'}
+          </button>
+        </form>
+
+        {/* PANEL BACKUP */}
+        <div style={{ background: '#fffbeb', padding: '20px', borderRadius: '16px', border: '1px solid #fde68a' }}>
+          <h3 style={{ fontSize: '13px', fontWeight: '800', color: '#92400e', margin: '0 0 8px 0' }}>💾 Backup Data Manual</h3>
+          <p style={{ fontSize: '11px', color: '#b45309', marginBottom: '16px', lineHeight: 1.5 }}>
+            Unduh sampel data (Karyawan, Master Shift, & 1000 Absensi terakhir) dalam format JSON. Lakukan backup secara berkala.
+          </p>
+          <button onClick={handleBackup} disabled={saving} style={{ width: '100%', padding: '12px', borderRadius: '8px', border: 'none', background: '#f59e0b', color: 'white', fontWeight: 'bold', fontSize: '12px', cursor: saving ? 'not-allowed' : 'pointer' }}>
+            ⬇️ Unduh Backup Data
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// Styles
+const labelStyle = { fontSize: '11px', fontWeight: '600', color: '#475569', display: 'block', marginBottom: '4px' };
+const inputStyle = { width: '100%', padding: '10px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '13px', outline: 'none', boxSizing: 'border-box' };

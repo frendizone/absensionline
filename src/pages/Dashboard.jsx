@@ -246,6 +246,7 @@ export default function Dashboard() {
         { icon: "🔐", label: "Pengguna", onClick: () => navigate('/admin/pengguna') }, 
         { icon: "✅", label: "Approval", onClick: () => navigate('/admin/approval') },
         { icon: "🗓️", label: "Jadwal", onClick: () => navigate('/admin/shift') },
+        { icon: "⚙️", label: "Pengaturan", onClick: () => navigate('/admin/settings') },
       ];
     }
     

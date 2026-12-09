@@ -3,16 +3,6 @@ import { useNavigate } from 'react-router-dom';
 import { supabase } from '../lib/supabaseClient';
 import { useToast, ToastContainer } from '../components/Toast';
 
-const KANTOR = {
-  lat: -7.5448118,
-  lng: 110.8914142,
-  radius: 30,
-  nama: "Kantor Pusat"
-};
-
-const STATUS_MASUK = { batas: 8, menit: 0 }; 
-const STATUS_PULANG = { batas: 16, menit: 0 }; 
-
 // Icon Sidik Jari (Fingerprint) SVG
 const FingerIcon = () => (
   <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
@@ -31,6 +21,7 @@ const FingerIcon = () => (
 export default function Attendance() {
   const navigate = useNavigate();
   const { toasts, showToast } = useToast();
+  
   const [waktu, setWaktu] = useState(new Date());
   const [coords, setCoords] = useState(null);
   const [jarak, setJarak] = useState(null);
@@ -40,6 +31,18 @@ export default function Attendance() {
   const [status, setStatus] = useState({ in: false, out: false });
   const [riwayatHariIni, setRiwayatHariIni] = useState([]);
   const [showMap, setShowMap] = useState(false);
+  
+  // State untuk Pengaturan Dinamis
+  const [settings, setSettings] = useState({
+    lat: -7.5448118,
+    lng: 110.8914142,
+    radius: 30,
+    jamMasuk: '08:00',
+    jamPulang: '16:00',
+    toleransi: 0,
+    nama_kantor: 'Kantor Pusat'
+  });
+
   const initialized = useRef(false);
 
   useEffect(() => {
@@ -47,11 +50,11 @@ export default function Attendance() {
     return () => clearInterval(timer);
   }, []);
 
-  const hitungJarak = (lat1, lon1) => {
+  const hitungJarak = (lat1, lon1, targetLat, targetLng) => {
     const R = 6371000;
-    const dLat = (KANTOR.lat - lat1) * Math.PI / 180;
-    const dLon = (KANTOR.lng - lon1) * Math.PI / 180;
-    const a = Math.sin(dLat/2) ** 2 + Math.cos(lat1 * Math.PI/180) * Math.cos(KANTOR.lat * Math.PI/180) * Math.sin(dLon/2) ** 2;
+    const dLat = (targetLat - lat1) * Math.PI / 180;
+    const dLon = (targetLng - lon1) * Math.PI / 180;
+    const a = Math.sin(dLat/2) ** 2 + Math.cos(lat1 * Math.PI/180) * Math.cos(targetLat * Math.PI/180) * Math.sin(dLon/2) ** 2;
     return Math.round(R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a)));
   };
 
@@ -74,15 +77,37 @@ export default function Attendance() {
       const { data: { session } } = await supabase.auth.getSession();
       if (!session) return navigate('/');
 
+      // 1. Ambil Pengaturan dari Database
+      let currentSettings = { lat: -7.5448118, lng: 110.8914142, radius: 30, jamMasuk: '08:00', jamPulang: '16:00', toleransi: 0 };
+      
+      const { data: settingsData } = await supabase.from('app_settings').select('*');
+      if (settingsData) {
+        const map = {};
+        settingsData.forEach(item => {
+          map[item.key] = typeof item.value === 'string' ? JSON.parse(item.value) : item.value;
+        });
+        
+        currentSettings = {
+          lat: parseFloat(map.lat_kantor) || currentSettings.lat,
+          lng: parseFloat(map.lng_kantor) || currentSettings.lng,
+          radius: parseInt(map.radius_kantor) || currentSettings.radius,
+          jamMasuk: map.jam_masuk_batas || currentSettings.jamMasuk,
+          jamPulang: map.jam_pulang_batas || currentSettings.jamPulang,
+          toleransi: parseInt(map.toleransi_terlambat) || currentSettings.toleransi,
+        };
+        setSettings(currentSettings);
+      }
+
       await fetchAbsen(session.user.id);
 
+      // 2. Ambil Lokasi GPS
       if (navigator.geolocation) {
         navigator.geolocation.getCurrentPosition(
           (pos) => {
             const posisi = { lat: pos.coords.latitude, lng: pos.coords.longitude };
             setCoords(posisi);
             setLokasiStatus('Lokasi ditemukan');
-            setJarak(hitungJarak(posisi.lat, posisi.lng));
+            setJarak(hitungJarak(posisi.lat, posisi.lng, currentSettings.lat, currentSettings.lng));
             setInitialLoading(false);
           },
           (err) => {
@@ -101,17 +126,38 @@ export default function Attendance() {
     init();
   }, [navigate]);
 
+  const refreshLocation = () => {
+    setLokasiStatus('Memperbarui lokasi...');
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        const p = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+        setCoords(p); setLokasiStatus('Lokasi ditemukan');
+        setJarak(hitungJarak(p.lat, p.lng, settings.lat, settings.lng));
+        showToast('Lokasi diperbarui', 'success', 1500);
+      },
+      () => { setLokasiStatus('❌ Gagal'); showToast('Gagal memperbarui lokasi', 'error'); },
+      { enableHighAccuracy: true }
+    );
+  };
+
   const handleAbsen = async (type) => {
     if (!coords) return showToast('Lokasi belum ditemukan. Pastikan GPS aktif.', 'warning');
-    if (jarak > KANTOR.radius) return showToast(`Anda di luar radius kantor (${jarak} m)`, 'error');
+    if (jarak > settings.radius) return showToast(`Anda di luar radius kantor (${jarak} m)`, 'error');
 
-    // 2. VALIDASI PULANG CEPAT
     const now = new Date();
+    
+    // Parse jam dari settings (format "08:00")
+    const [masukH, masukM] = settings.jamMasuk.split(':').map(Number);
+    const [pulangH, pulangM] = settings.jamPulang.split(':').map(Number);
+
+    // Validasi Pulang Cepat
     if (type === 'out') {
-      const isPulangCepat = now.getHours() < STATUS_PULANG.batas || (now.getHours() === STATUS_PULANG.batas && now.getMinutes() < STATUS_PULANG.menit);
-      if (isPulangCepat) {
-        const konfirmasi = confirm(`⚠️ PERINGATAN PULANG CEPAT\n\nSaat ini jam ${now.toLocaleTimeString('id-ID', {hour: '2-digit', minute:'2-digit'})}. Jam pulang normal adalah ${STATUS_PULANG.batas}:00.\n\nApakah Anda yakin ingin melakukan Check-Out sekarang?`);
-        if (!konfirmasi) return; // Batalkan jika user klik "Cancel"
+      const batasMenit = (pulangH * 60) + pulangM;
+      const sekarangMenit = (now.getHours() * 60) + now.getMinutes();
+      
+      if (sekarangMenit < batasMenit) {
+        const konfirmasi = confirm(`⚠️ PERINGATAN PULANG CEPAT\n\nSaat ini jam ${now.toLocaleTimeString('id-ID', {hour: '2-digit', minute:'2-digit'})}. Jam pulang normal adalah ${settings.jamPulang}.\n\nApakah Anda yakin ingin melakukan Check-Out sekarang?`);
+        if (!konfirmasi) return;
       }
     }
 
@@ -119,18 +165,29 @@ export default function Attendance() {
     const { data: { session } } = await supabase.auth.getSession();
 
     let statusMasuk = null, statusPulang = null;
+    
     if (type === 'in') {
-      statusMasuk = (now.getHours() > STATUS_MASUK.batas || (now.getHours() === STATUS_MASUK.batas && now.getMinutes() > STATUS_MASUK.menit))
-        ? 'Terlambat' : 'Tepat Waktu';
+      // Logika Terlambat + Toleransi
+      const batasMenit = (masukH * 60) + masukM + settings.toleransi;
+      const sekarangMenit = (now.getHours() * 60) + now.getMinutes();
+      statusMasuk = sekarangMenit > batasMenit ? 'Terlambat' : 'Tepat Waktu';
     } else {
-      statusPulang = (now.getHours() < STATUS_PULANG.batas || (now.getHours() === STATUS_PULANG.batas && now.getMinutes() < STATUS_PULANG.menit))
-        ? 'Pulang Cepat' : 'Normal';
+      // Logika Pulang Cepat
+      const batasMenit = (pulangH * 60) + pulangM;
+      const sekarangMenit = (now.getHours() * 60) + now.getMinutes();
+      statusPulang = sekarangMenit < batasMenit ? 'Pulang Cepat' : 'Normal';
     }
 
     const { error } = await supabase.from('absensi').insert({
-      uid: session.user.id, type, lat: coords.lat, lng: coords.lng,
-      jarak, kantor: KANTOR.nama, input_by: 'Karyawan',
-      status_masuk: statusMasuk, status_pulang: statusPulang,
+      uid: session.user.id, 
+      type, 
+      lat: coords.lat, 
+      lng: coords.lng,
+      jarak, 
+      kantor: 'Kantor Pusat', // Bisa dinamis jika ada multi-lokasi
+      input_by: 'Karyawan',
+      status_masuk: statusMasuk, 
+      status_pulang: statusPulang,
     });
 
     if (error) {
@@ -143,23 +200,9 @@ export default function Attendance() {
     showToast(`✅ Berhasil ${type === 'in' ? 'Check-In' : 'Check-Out'}!`, 'success');
   };
 
-  const refreshLocation = () => {
-    setLokasiStatus('Memperbarui lokasi...');
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        const p = { lat: pos.coords.latitude, lng: pos.coords.longitude };
-        setCoords(p); setLokasiStatus('Lokasi ditemukan');
-        setJarak(hitungJarak(p.lat, p.lng));
-        showToast('Lokasi diperbarui', 'success', 1500);
-      },
-      () => { setLokasiStatus('❌ Gagal'); showToast('Gagal memperbarui lokasi', 'error'); },
-      { enableHighAccuracy: true }
-    );
-  };
-
   const jamStr = waktu.toLocaleTimeString("id-ID", { hour: '2-digit', minute: '2-digit', second: '2-digit' });
   const tglStr = waktu.toLocaleDateString("id-ID", { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
-  const inRadius = jarak !== null && jarak <= KANTOR.radius;
+  const inRadius = jarak !== null && jarak <= settings.radius;
   const canIn = !status.in && !loading;
   const canOut = status.in && !status.out && !loading;
   const isDone = status.in && status.out;
@@ -182,7 +225,6 @@ export default function Attendance() {
         <div style={{ position: 'absolute', top: '-40px', right: '-40px', width: '160px', height: '160px', borderRadius: '50%', background: 'rgba(255,255,255,0.08)' }} />
 
         <div style={{ display: 'flex', alignItems: 'center', marginBottom: '20px', position: 'relative' }}>
-          {/* 3. TOMBOL BACK HANYA PANAH */}
           <button onClick={() => navigate('/dashboard')} style={{
             background: 'rgba(255,255,255,0.2)', border: 'none', color: 'white',
             width: '36px', height: '36px', borderRadius: '10px', cursor: 'pointer',
@@ -210,7 +252,6 @@ export default function Attendance() {
             {isDone ? 'Selesai Bekerja' : status.in ? 'Sedang Bekerja' : 'Belum Absen'}
           </p>
         </div>
-        {/* 1. ICON PROFESIONAL */}
         <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center' }}>
           {isDone ? (
             <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#10b981" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -274,7 +315,7 @@ export default function Attendance() {
           <div style={{ marginTop: '8px', borderRadius: '16px', overflow: 'hidden', boxShadow: '0 4px 12px rgba(0,0,0,0.1)' }}>
             <iframe
               title="Lokasi" width="100%" height="220" style={{ border: 0, display: 'block' }}
-              src={`https://www.openstreetmap.org/export/embed.html?bbox=${KANTOR.lng-0.003}%2C${KANTOR.lat-0.003}%2C${KANTOR.lng+0.003}%2C${KANTOR.lat+0.003}&layer=mapnik&marker=${coords.lat}%2C${coords.lng}`}
+              src={`https://www.openstreetmap.org/export/embed.html?bbox=${settings.lng-0.003}%2C${settings.lat-0.003}%2C${settings.lng+0.003}%2C${settings.lat+0.003}&layer=mapnik&marker=${coords.lat}%2C${coords.lng}`}
             />
           </div>
         )}
@@ -292,7 +333,6 @@ export default function Attendance() {
                 label="Check-In Sekarang"
                 color="#10b981"
                 shadow="0 10px 25px rgba(16,185,129,0.35)"
-                // 4. TAMBAH ICON FINGER
                 icon={<FingerIcon />}
               />
             )}
@@ -304,7 +344,6 @@ export default function Attendance() {
                 label="Check-Out Sekarang"
                 color="#ef4444"
                 shadow="0 10px 25px rgba(239,68,68,0.35)"
-                // 4. TAMBAH ICON FINGER
                 icon={<FingerIcon />}
               />
             )}
@@ -317,7 +356,6 @@ export default function Attendance() {
             background: 'white', borderRadius: '18px', boxShadow: '0 4px 12px rgba(0,0,0,0.05)',
             display: 'flex', flexDirection: 'column', alignItems: 'center'
           }}>
-            {/* 1. ICON PROFESIONAL (SELESAI) */}
             <div style={{ 
               width: '64px', height: '64px', borderRadius: '50%', background: '#ecfdf5', 
               display: 'flex', justifyContent: 'center', alignItems: 'center', marginBottom: '16px' 
