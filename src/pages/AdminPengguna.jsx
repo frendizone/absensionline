@@ -20,9 +20,12 @@ export default function AdminPengguna() {
 
   const fetchData = async () => {
     setLoading(true);
-    const { data } = await supabase.from('users')
-  .select('id, nip, nama, role, device_id, is_active, jabatan, bagian')
-  .order('nama');
+    // Ambil data user lengkap dengan info jabatan dan status aktif
+    const { data } = await supabase
+      .from('users')
+      .select('id, nip, nama, role, device_id, is_active, jabatan, bagian')
+      .order('nama');
+    
     if (data) setUsers(data);
     setLoading(false);
   };
@@ -34,61 +37,60 @@ export default function AdminPengguna() {
     else { showToast(`Perangkat ${nama} berhasil di-reset!`, 'success'); fetchData(); }
   };
 
+  // --- FUNGSI UBAH PASSWORD (DIPERBAIKI) ---
   const handleChangePassword = async (e) => {
     e.preventDefault();
-    if (!newPassword || newPassword.length < 6) return showToast('Password minimal 6 karakter!', 'warning');
+    if (!newPassword || newPassword.length < 6) {
+      return showToast('Password minimal 6 karakter!', 'warning');
+    }
     setPassLoading(true);
 
-    
-    const handleChangePassword = async (e) => {
-  e.preventDefault();
-  if (!newPassword || newPassword.length < 6) {
-    return showToast('Password minimal 6 karakter!', 'warning');
-  }
-  setPassLoading(true);
-
-  try {
-    // 1. Ambil session secara eksplisit
-    const { data: { session }, error: sessionErr } = await supabase.auth.getSession();
-    if (sessionErr || !session) {
-      showToast('Session habis. Silakan login ulang.', 'error');
-      setPassLoading(false);
-      return;
-    }
-
-    // 2. Panggil Edge Function dengan header Authorization eksplisit
-    const { data: fnResult, error: fnErr } = await supabase.functions.invoke(
-      'admin-update-password',
-      {
-        body: { user_id: selectedUser.id, password: newPassword },
-        headers: {
-          Authorization: `Bearer ${session.access_token}`,
-        },
+    try {
+      // 1. Ambil session admin secara eksplisit
+      const { data: { session }, error: sessionErr } = await supabase.auth.getSession();
+      
+      if (sessionErr || !session) {
+        showToast('Session habis. Silakan login ulang.', 'error');
+        setPassLoading(false);
+        return;
       }
-    );
 
-    setPassLoading(false);
+      console.log('[DEBUG] Session OK. Token:', session.access_token.substring(0, 20) + '...');
 
-    if (fnErr) {
-      // Log detail untuk debugging
-      console.error('Edge Function error:', fnErr);
-      showToast('Gagal ubah password: ' + fnErr.message, 'error');
-      return;
+      // 2. Panggil Edge Function (BUKAN auth.admin.updateUserById)
+      const { data: fnResult, error: fnErr } = await supabase.functions.invoke(
+        'admin-update-password',
+        {
+          body: { user_id: selectedUser.id, password: newPassword },
+          headers: {
+            Authorization: `Bearer ${session.access_token}`,
+          },
+        }
+      );
+
+      console.log('[DEBUG] Function response:', { fnResult, fnErr });
+
+      setPassLoading(false);
+
+      if (fnErr) {
+        showToast('Gagal ubah password: ' + fnErr.message, 'error');
+        return;
+      }
+      if (fnResult?.error) {
+        showToast('Gagal ubah password: ' + fnResult.error, 'error');
+        return;
+      }
+
+      showToast('Password berhasil diubah!', 'success');
+      setShowPassModal(false);
+      setNewPassword('');
+      
+    } catch (err) {
+      setPassLoading(false);
+      console.error('[ERROR]', err);
+      showToast('Error: ' + err.message, 'error');
     }
-    if (fnResult?.error) {
-      showToast('Gagal ubah password: ' + fnResult.error, 'error');
-      return;
-    }
-
-    showToast('Password berhasil diubah!', 'success');
-    setShowPassModal(false);
-    setNewPassword('');
-  } catch (err) {
-    setPassLoading(false);
-    console.error('Unexpected error:', err);
-    showToast('Terjadi kesalahan: ' + err.message, 'error');
-  }
-};
+  };
 
   const filteredUsers = useMemo(() =>
     users.filter(u => !search || u.nama.toLowerCase().includes(search.toLowerCase()) || u.nip.includes(search)),
@@ -115,26 +117,28 @@ export default function AdminPengguna() {
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
             {filteredUsers.map((u) => (
-              <div key={u.id} style={{ background: 'white', padding: '14px 16px', borderRadius: '14px', boxShadow: '0 2px 8px rgba(0,0,0,0.04)', display: 'flex', alignItems: 'center', gap: '12px' }}>
-                <div style={{ width: '42px', height: '42px', borderRadius: '12px', background: 'linear-gradient(135deg, #3b82f6, #1e40af)', display: 'flex', justifyContent: 'center', alignItems: 'center', color: 'white', fontWeight: '800', fontSize: '16px', flexShrink: 0 }}>{u.nama?.charAt(0).toUpperCase()}</div>
+              <div key={u.id} style={{ background: 'white', padding: '14px 16px', borderRadius: '14px', boxShadow: '0 2px 8px rgba(0,0,0,0.04)', display: 'flex', alignItems: 'center', gap: '12px', opacity: u.is_active === false ? 0.7 : 1 }}>
+                <div style={{ width: '42px', height: '42px', borderRadius: '12px', background: u.is_active === false ? 'linear-gradient(135deg, #94a3b8, #64748b)' : 'linear-gradient(135deg, #3b82f6, #1e40af)', display: 'flex', justifyContent: 'center', alignItems: 'center', color: 'white', fontWeight: '800', fontSize: '16px', flexShrink: 0 }}>{u.nama?.charAt(0).toUpperCase()}</div>
                 
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ fontWeight: '700', fontSize: '13px', color: '#1e293b', display: 'flex', alignItems: 'center', gap: '6px' }}>
-  {u.nama}
-  {u.is_active === false && <span style={{ fontSize: '9px', background: '#fee2e2', color: '#991b1b', padding: '2px 6px', borderRadius: '4px' }}>NONAKTIF</span>}
-</div>
-<div style={{ fontSize: '11px', color: '#64748b', marginTop: '2px' }}>
-  {u.nip} · {u.jabatan || u.bagian || '-'} · <span style={{ textTransform: 'capitalize' }}>{u.role}</span>
-</div>
+                    {u.nama}
+                    {u.is_active === false && <span style={{ fontSize: '9px', background: '#fee2e2', color: '#991b1b', padding: '2px 6px', borderRadius: '4px', fontWeight: '700' }}>NONAKTIF</span>}
+                  </div>
+                  <div style={{ fontSize: '11px', color: '#64748b', marginTop: '2px' }}>
+                    {u.nip} · {u.jabatan || u.bagian || '-'} · <span style={{ textTransform: 'capitalize' }}>{u.role}</span>
+                  </div>
                 </div>
                 
                 <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexShrink: 0 }}>
                   {/* Tombol Ubah Password */}
                   <button onClick={() => { setSelectedUser(u); setShowPassModal(true); }} title="Ubah Password" style={{ background: '#eff6ff', border: 'none', color: '#2563eb', padding: '6px', borderRadius: '8px', fontSize: '14px', cursor: 'pointer' }}>🔑</button>
 
-                  {/* Status Device & Reset */}
+                  {/* Status Device & Reset (Sembunyikan tombol reset jika nonaktif) */}
                   <div style={{ padding: '4px 8px', borderRadius: '8px', fontSize: '10px', fontWeight: '700', background: u.device_id ? '#d1fae5' : '#fee2e2', color: u.device_id ? '#065f46' : '#991b1b' }}>{u.device_id ? '🔒' : '🔓'}</div>
-                  {u.device_id && u.is_active !== false && <button onClick={() => handleResetDevice(u.id, u.nama)} style={{ background: '#fee2e2', border: 'none', color: '#ef4444', padding: '4px 8px', borderRadius: '8px', fontSize: '10px', fontWeight: '700', cursor: 'pointer' }}>Reset</button>}
+                  {u.device_id && u.is_active !== false && (
+                    <button onClick={() => handleResetDevice(u.id, u.nama)} style={{ background: '#fee2e2', border: 'none', color: '#ef4444', padding: '4px 8px', borderRadius: '8px', fontSize: '10px', fontWeight: '700', cursor: 'pointer' }}>Reset</button>
+                  )}
                 </div>
               </div>
             ))}
@@ -152,7 +156,7 @@ export default function AdminPengguna() {
             <form onSubmit={handleChangePassword} style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
               <div>
                 <label style={{ fontSize: '12px', fontWeight: '600', color: '#475569' }}>Password Baru</label>
-                <input type="text" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} placeholder="Minimal 6 karakter" style={{ width: '100%', padding: '10px', borderRadius: '8px', border: '1px solid #cbd5e1', marginTop: '4px' }} required />
+                <input type="text" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} placeholder="Minimal 6 karakter" style={{ width: '100%', padding: '10px', borderRadius: '8px', border: '1px solid #cbd5e1', marginTop: '4px', boxSizing: 'border-box' }} required />
                 <p style={{ fontSize: '10px', color: '#94a3b8', marginTop: '4px' }}>*Berikan password baru ini ke karyawan.</p>
               </div>
               <div style={{ display: 'flex', gap: '10px', marginTop: '10px' }}>
