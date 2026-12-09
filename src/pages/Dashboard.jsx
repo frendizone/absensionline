@@ -241,6 +241,7 @@ export default function Dashboard() {
       return [
         { icon: "📋", label: "Rekap", onClick: () => navigate('/admin/rekap') },
         { icon: "👥", label: "Karyawan", onClick: () => navigate('/admin/karyawan') },
+        { icon: "🏢", label: "Divisi", onClick: () => navigate('/admin/divisi') },
         { icon: "📝", label: "Buat SPL", onClick: () => navigate('/admin/buat-spl') },
         { icon: "🔐", label: "Pengguna", onClick: () => navigate('/admin/pengguna') }, 
         { icon: "✅", label: "Approval", onClick: () => navigate('/admin/approval') },

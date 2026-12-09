@@ -13,6 +13,7 @@ import AdminMasterShift from './pages/AdminMasterShift';
 import AdminShiftScheduling from './pages/AdminShiftScheduling';
 import AdminFixedShift from './pages/AdminFixedShift';
 import AdminPengguna from './pages/AdminPengguna';
+import AdminDivisi from './pages/AdminDivisi';
 import BuatSPL from './pages/BuatSPL';
 import ManagerApproval from './pages/ManagerApproval';
 import HRDApproval from './pages/HRDApproval';
@@ -34,6 +35,7 @@ export default function App() {
         <Route path="/admin/karyawan" element={<AdminKaryawan />} />
         <Route path="/admin/karyawan/tambah" element={<AdminKaryawanForm />} />
         <Route path="/admin/karyawan/edit/:id" element={<AdminKaryawanForm />} />
+        <Route path="/admin/divisi" element={<AdminDivisi />} />
         
         <Route path="/admin/approval" element={<AdminApproval />} />
         <Route path="/admin/jadwal" element={<AdminJadwal />} />
