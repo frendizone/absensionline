@@ -142,7 +142,7 @@ export default function AdminKaryawan() {
   };
 
   return (
-    <div style={{ minHeight: '100dvh', backgroundColor: '#f4f7fb', fontFamily: 'Inter, sans-serif', width: '100%', paddingBottom: '24px' }}>
+    <div style={{ minHeight: '100dvh', backgroundColor: '#f4f7fb', fontFamily: 'Inter, sans-serif', maxWidth: '100%', margin: '0 auto', paddingBottom: '24px' }}>
       <ToastContainer toasts={toasts} />
 
       {/* HEADER */}
