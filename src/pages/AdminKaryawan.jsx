@@ -9,9 +9,12 @@ export default function AdminKaryawan() {
   const [loading, setLoading] = useState(true);
   const [karyawan, setKaryawan] = useState([]);
   const [search, setSearch] = useState('');
-  const [filterStatus, setFilterStatus] = useState('Semua'); // Semua | Aktif | Nonaktif
+  const [filterStatus, setFilterStatus] = useState('Semua');
   const [filterDivisi, setFilterDivisi] = useState('Semua');
   const [filterKepegawaian, setFilterKepegawaian] = useState('Semua');
+
+  // Deteksi Desktop
+  const [isDesktop, setIsDesktop] = useState(window.innerWidth >= 1024);
 
   // Modal detail
   const [selectedKaryawan, setSelectedKaryawan] = useState(null);
@@ -20,6 +23,12 @@ export default function AdminKaryawan() {
   // Modal nonaktif
   const [showNonaktifModal, setShowNonaktifModal] = useState(false);
   const [alasanNonaktif, setAlasanNonaktif] = useState('');
+
+  useEffect(() => {
+    const handleResize = () => setIsDesktop(window.innerWidth >= 1024);
+    window.addEventListener('resize', handleResize);
+    return () => window.removeEventListener('resize', handleResize);
+  }, []);
 
   useEffect(() => { fetchData(); }, []);
 
@@ -33,7 +42,6 @@ export default function AdminKaryawan() {
     setLoading(false);
   };
 
-  // Daftar divisi unik
   const daftarDivisi = useMemo(() => {
     const d = karyawan.map(k => k.bagian || 'Umum');
     return ['Semua', ...new Set(d)];
@@ -54,7 +62,6 @@ export default function AdminKaryawan() {
     });
   }, [karyawan, search, filterStatus, filterDivisi, filterKepegawaian]);
 
-  // Statistik ringkasan
   const stats = useMemo(() => {
     return {
       total: karyawan.length,
@@ -64,12 +71,10 @@ export default function AdminKaryawan() {
     };
   }, [karyawan]);
 
-  // --- NONAKTIFKAN KARYAWAN ---
   const handleNonaktifkan = async () => {
     if (!selectedKaryawan) return;
     if (!alasanNonaktif.trim()) return showToast('Alasan nonaktif wajib diisi!', 'warning');
 
-    // Cek apakah masih punya jadwal aktif / SPL pending
     const today = new Date().toISOString().split('T')[0];
     const { count: jadwalAktif } = await supabase.from('jadwal')
       .select('*', { count: 'exact', head: true })
@@ -88,10 +93,7 @@ export default function AdminKaryawan() {
         `Tetap nonaktifkan? Jadwal & SPL akan otomatis dibatalkan.`
       );
       if (!konfirmasi) return;
-
-      // Batalkan jadwal mendatang
-      await supabase.from('jadwal').delete()
-        .eq('uid', selectedKaryawan.id).gte('tanggal', today);
+      await supabase.from('jadwal').delete().eq('uid', selectedKaryawan.id).gte('tanggal', today);
     }
 
     const { data: { session } } = await supabase.auth.getSession();
@@ -104,14 +106,10 @@ export default function AdminKaryawan() {
 
     if (error) return showToast('Gagal nonaktifkan: ' + error.message, 'error');
 
-    // Log history
     await supabase.from('karyawan_history').insert({
-      uid: selectedKaryawan.id,
-      field_changed: 'is_active',
-      old_value: 'true',
-      new_value: 'false',
-      changed_by: session?.user?.id,
-      reason: alasanNonaktif,
+      uid: selectedKaryawan.id, field_changed: 'is_active',
+      old_value: 'true', new_value: 'false',
+      changed_by: session?.user?.id, reason: alasanNonaktif,
     });
 
     showToast('Karyawan berhasil dinonaktifkan', 'success');
@@ -121,14 +119,11 @@ export default function AdminKaryawan() {
     fetchData();
   };
 
-  // --- AKTIFKAN KEMBALI ---
   const handleAktifkan = async (k) => {
     if (!confirm(`Aktifkan kembali ${k.nama}?`)) return;
     const { data: { session } } = await supabase.auth.getSession();
     const { error } = await supabase.from('users').update({
-      is_active: true,
-      alasan_nonaktif: null,
-      tanggal_keluar: null,
+      is_active: true, alasan_nonaktif: null, tanggal_keluar: null,
       updated_by: session?.user?.id,
     }).eq('id', k.id);
     if (error) return showToast('Gagal aktifkan: ' + error.message, 'error');
@@ -136,56 +131,147 @@ export default function AdminKaryawan() {
     fetchData();
   };
 
-  const openDetail = async (k) => {
+  const openDetail = (k) => {
     setSelectedKaryawan(k);
     setShowDetail(true);
   };
+
+  // ==========================================
+  // KOMPONEN TABEL (KHUSUS DESKTOP)
+  // ==========================================
+  const renderDesktopTable = () => (
+    <div style={{ backgroundColor: 'white', borderRadius: '12px', boxShadow: '0 4px 12px rgba(0,0,0,0.05)', overflow: 'hidden' }}>
+      <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: '13px' }}>
+        <thead style={{ backgroundColor: '#f8fafc', borderBottom: '1px solid #e2e8f0', color: '#475569' }}>
+          <tr>
+            <th style={{ padding: '16px', fontWeight: '700' }}>Nama / NIP</th>
+            <th style={{ padding: '16px', fontWeight: '700' }}>Jabatan / Bagian</th>
+            <th style={{ padding: '16px', fontWeight: '700', textAlign: 'center' }}>Status Kerja</th>
+            <th style={{ padding: '16px', fontWeight: '700', textAlign: 'center' }}>Status Akun</th>
+            <th style={{ padding: '16px', fontWeight: '700', textAlign: 'center', width: '120px' }}>Aksi</th>
+          </tr>
+        </thead>
+        <tbody>
+          {filteredKaryawan.map((k) => (
+            <tr key={k.id} style={{ borderBottom: '1px solid #f1f5f9', transition: 'background 0.2s' }} onMouseOver={e => e.currentTarget.style.backgroundColor = '#f8fafc'} onMouseOut={e => e.currentTarget.style.backgroundColor = 'transparent'}>
+              <td style={{ padding: '16px' }}>
+                <div style={{ fontWeight: '700', color: '#1e293b', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                  {k.nama}
+                </div>
+                <div style={{ fontSize: '11px', color: '#94a3b8', marginTop: '2px' }}>{k.nip}</div>
+              </td>
+              <td style={{ padding: '16px' }}>
+                <div style={{ color: '#334155', fontWeight: '600' }}>{k.jabatan || '-'}</div>
+                <div style={{ fontSize: '11px', color: '#94a3b8' }}>{k.bagian || 'Umum'}</div>
+              </td>
+              <td style={{ padding: '16px', textAlign: 'center' }}>
+                <span style={{ background: '#f1f5f9', color: '#475569', padding: '4px 10px', borderRadius: '6px', fontSize: '11px', fontWeight: '700' }}>
+                  {k.status_kepegawaian || '-'}
+                </span>
+              </td>
+              <td style={{ padding: '16px', textAlign: 'center' }}>
+                {k.is_active === false ? (
+                  <span style={{ background: '#fee2e2', color: '#991b1b', padding: '4px 10px', borderRadius: '6px', fontSize: '11px', fontWeight: '700' }}>Nonaktif</span>
+                ) : (
+                  <span style={{ background: '#d1fae5', color: '#065f46', padding: '4px 10px', borderRadius: '6px', fontSize: '11px', fontWeight: '700' }}>Aktif</span>
+                )}
+              </td>
+              <td style={{ padding: '16px', textAlign: 'center' }}>
+                <button onClick={() => openDetail(k)} style={{ padding: '6px 12px', borderRadius: '6px', border: '1px solid #cbd5e1', background: 'white', color: '#475569', fontSize: '12px', fontWeight: '600', cursor: 'pointer' }}>
+                  Detail
+                </button>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+
+  // ==========================================
+  // KOMPONEN KARTU (KHUSUS MOBILE)
+  // ==========================================
+  const renderMobileCards = () => (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+      {filteredKaryawan.map((k) => (
+        <div key={k.id} onClick={() => openDetail(k)} style={{
+          background: 'white', padding: '14px 16px', borderRadius: '14px',
+          boxShadow: '0 2px 8px rgba(0,0,0,0.04)', display: 'flex', alignItems: 'center', gap: '12px',
+          cursor: 'pointer', opacity: k.is_active === false ? 0.6 : 1,
+          borderLeft: `4px solid ${k.is_active === false ? '#ef4444' : '#10b981'}`
+        }}>
+          <div style={{ width: '44px', height: '44px', borderRadius: '12px', background: k.is_active === false ? 'linear-gradient(135deg, #94a3b8, #64748b)' : 'linear-gradient(135deg, #3b82f6, #1e40af)', display: 'flex', justifyContent: 'center', alignItems: 'center', color: 'white', fontWeight: '800', fontSize: '16px', flexShrink: 0 }}>
+            {k.nama?.charAt(0).toUpperCase()}
+          </div>
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div style={{ fontWeight: '700', fontSize: '13px', color: '#1e293b', display: 'flex', alignItems: 'center', gap: '6px' }}>
+              {k.nama}
+              {k.is_active === false && <span style={{ fontSize: '9px', background: '#fee2e2', color: '#991b1b', padding: '2px 6px', borderRadius: '4px', fontWeight: '700' }}>NONAKTIF</span>}
+            </div>
+            <div style={{ fontSize: '11px', color: '#64748b', marginTop: '2px' }}>
+              {k.nip} · {k.jabatan || k.bagian || 'Umum'} · <span style={{ textTransform: 'capitalize' }}>{k.role}</span>
+            </div>
+            <div style={{ fontSize: '10px', color: '#94a3b8', marginTop: '2px' }}>
+              {k.status_kepegawaian || '-'} · Masuk: {k.tanggal_masuk ? new Date(k.tanggal_masuk).toLocaleDateString('id-ID', { year: 'numeric', month: 'short' }) : '-'}
+            </div>
+          </div>
+          <div style={{ fontSize: '18px', color: '#cbd5e1' }}>›</div>
+        </div>
+      ))}
+    </div>
+  );
 
   return (
     <div style={{ minHeight: '100dvh', backgroundColor: '#f4f7fb', fontFamily: 'Inter, sans-serif', width: '100%', paddingBottom: '24px' }}>
       <ToastContainer toasts={toasts} />
 
       {/* HEADER */}
-      <div style={{ background: 'linear-gradient(135deg, #0f2b5b 0%, #1e4a9e 100%)', padding: '24px 20px', color: 'white', borderBottomLeftRadius: '24px', borderBottomRightRadius: '24px', display: 'flex', alignItems: 'center', gap: '12px' }}>
+      <div style={{ 
+        background: 'linear-gradient(135deg, #0f2b5b 0%, #1e4a9e 100%)', 
+        padding: isDesktop ? '20px 32px' : '24px 20px', 
+        color: 'white', 
+        borderBottomLeftRadius: isDesktop ? '0' : '24px', 
+        borderBottomRightRadius: isDesktop ? '0' : '24px', 
+        display: 'flex', alignItems: 'center', gap: '12px' 
+      }}>
         <button onClick={() => navigate('/dashboard')} style={{ background: 'rgba(255,255,255,0.2)', border: 'none', color: 'white', width: '36px', height: '36px', borderRadius: '10px', cursor: 'pointer', fontSize: '16px' }}>←</button>
         <div style={{ flex: 1 }}>
-          <h1 style={{ fontSize: '18px', fontWeight: '900', margin: 0 }}>Data Karyawan</h1>
-          <p style={{ fontSize: '12px', opacity: 0.8, margin: '2px 0 0 0' }}>Data pribadi & kepegawaian</p>
+          <h1 style={{ fontSize: isDesktop ? '20px' : '18px', fontWeight: '900', margin: 0 }}>Data Karyawan</h1>
+          <p style={{ fontSize: '12px', opacity: 0.8, margin: '2px 0 0 0' }}>Kelola profil dan status kepegawaian</p>
         </div>
-        <div style={{ display: 'flex', gap: '6px' }}>
-  {/* Tambahkan tombol ini */}
-  <button onClick={() => navigate('/admin/karyawan/import-export')} style={{ background: '#3b82f6', border: 'none', color: 'white', padding: '8px 12px', borderRadius: '8px', fontWeight: 'bold', cursor: 'pointer', fontSize: '12px' }}>📥 Import</button>
-  <button onClick={() => navigate('/admin/karyawan/tambah')} style={{ background: '#10b981', border: 'none', color: 'white', padding: '8px 12px', borderRadius: '8px', fontWeight: 'bold', cursor: 'pointer', fontSize: '12px' }}>+ Tambah</button>
-</div>
+        <div style={{ display: 'flex', gap: '8px' }}>
+          <button onClick={() => navigate('/admin/karyawan/import-export')} style={{ background: '#3b82f6', border: 'none', color: 'white', padding: isDesktop ? '10px 20px' : '8px 12px', borderRadius: '8px', fontWeight: 'bold', cursor: 'pointer', fontSize: isDesktop ? '13px' : '12px' }}>📥 Import</button>
+          <button onClick={() => navigate('/admin/karyawan/tambah')} style={{ background: '#10b981', border: 'none', color: 'white', padding: isDesktop ? '10px 20px' : '8px 12px', borderRadius: '8px', fontWeight: 'bold', cursor: 'pointer', fontSize: isDesktop ? '13px' : '12px' }}>+ Tambah</button>
+        </div>
       </div>
 
-      <div style={{ padding: '20px' }}>
+      <div style={{ padding: isDesktop ? '32px' : '20px' }}>
         {/* STATISTIK */}
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '8px', marginBottom: '16px' }}>
-          <MiniStat label="Total" value={stats.total} color="#3b82f6" />
-          <MiniStat label="Aktif" value={stats.aktif} color="#10b981" />
-          <MiniStat label="Nonaktif" value={stats.nonaktif} color="#ef4444" />
-          <MiniStat label="Tetap" value={stats.tetap} color="#f59e0b" />
+        <div style={{ display: 'grid', gridTemplateColumns: isDesktop ? 'repeat(4, 1fr)' : 'repeat(4, 1fr)', gap: '10px', marginBottom: '20px' }}>
+          <MiniStat label="Total" value={stats.total} color="#3b82f6" isDesktop={isDesktop} />
+          <MiniStat label="Aktif" value={stats.aktif} color="#10b981" isDesktop={isDesktop} />
+          <MiniStat label="Nonaktif" value={stats.nonaktif} color="#ef4444" isDesktop={isDesktop} />
+          <MiniStat label="Tetap" value={stats.tetap} color="#f59e0b" isDesktop={isDesktop} />
         </div>
 
         {/* FILTER */}
-        <div style={{ background: 'white', padding: '14px', borderRadius: '14px', marginBottom: '16px', boxShadow: '0 2px 8px rgba(0,0,0,0.04)' }}>
-          <input
-            type="search" placeholder="🔍 Cari nama, NIP, atau jabatan..."
-            value={search} onChange={(e) => setSearch(e.target.value)}
-            style={{ width: '100%', padding: '10px 14px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '12px', outline: 'none', marginBottom: '10px', boxSizing: 'border-box' }}
-          />
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '8px' }}>
+        <div style={{ background: 'white', padding: '20px', borderRadius: '14px', marginBottom: '20px', boxShadow: '0 2px 8px rgba(0,0,0,0.04)' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: isDesktop ? '2fr 1fr 1fr 1fr' : '1fr', gap: '12px' }}>
+            <input
+              type="search" placeholder="🔍 Cari nama, NIP, atau jabatan..."
+              value={search} onChange={(e) => setSearch(e.target.value)}
+              style={{ width: '100%', padding: '10px 14px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '12px', outline: 'none', boxSizing: 'border-box' }}
+            />
             <select value={filterStatus} onChange={(e) => setFilterStatus(e.target.value)} style={selectStyle}>
-              <option value="Semua">Status</option>
+              <option value="Semua">Status Akun</option>
               <option value="Aktif">Aktif</option>
               <option value="Nonaktif">Nonaktif</option>
             </select>
             <select value={filterDivisi} onChange={(e) => setFilterDivisi(e.target.value)} style={selectStyle}>
-              {daftarDivisi.map(d => <option key={d} value={d}>{d === 'Semua' ? 'Divisi' : d}</option>)}
+              {daftarDivisi.map(d => <option key={d} value={d}>{d === 'Semua' ? 'Semua Divisi' : d}</option>)}
             </select>
             <select value={filterKepegawaian} onChange={(e) => setFilterKepegawaian(e.target.value)} style={selectStyle}>
-              <option value="Semua">Kepegawaian</option>
+              <option value="Semua">Status Kerja</option>
               <option value="Tetap">Tetap</option>
               <option value="Kontrak">Kontrak</option>
               <option value="Magang">Magang</option>
@@ -200,33 +286,7 @@ export default function AdminKaryawan() {
         ) : filteredKaryawan.length === 0 ? (
           <div style={{ textAlign: 'center', padding: '40px', background: 'white', borderRadius: '16px', color: '#94a3b8', fontSize: '13px' }}>Tidak ada karyawan yang cocok.</div>
         ) : (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-            {filteredKaryawan.map((k) => (
-              <div key={k.id} onClick={() => openDetail(k)} style={{
-                background: 'white', padding: '14px 16px', borderRadius: '14px',
-                boxShadow: '0 2px 8px rgba(0,0,0,0.04)', display: 'flex', alignItems: 'center', gap: '12px',
-                cursor: 'pointer', opacity: k.is_active === false ? 0.6 : 1,
-                borderLeft: `4px solid ${k.is_active === false ? '#ef4444' : '#10b981'}`
-              }}>
-                <div style={{ width: '44px', height: '44px', borderRadius: '12px', background: k.is_active === false ? 'linear-gradient(135deg, #94a3b8, #64748b)' : 'linear-gradient(135deg, #3b82f6, #1e40af)', display: 'flex', justifyContent: 'center', alignItems: 'center', color: 'white', fontWeight: '800', fontSize: '16px', flexShrink: 0 }}>
-                  {k.nama?.charAt(0).toUpperCase()}
-                </div>
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ fontWeight: '700', fontSize: '13px', color: '#1e293b', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                    {k.nama}
-                    {k.is_active === false && <span style={{ fontSize: '9px', background: '#fee2e2', color: '#991b1b', padding: '2px 6px', borderRadius: '4px', fontWeight: '700' }}>NONAKTIF</span>}
-                  </div>
-                  <div style={{ fontSize: '11px', color: '#64748b', marginTop: '2px' }}>
-                    {k.nip} · {k.jabatan || k.bagian || 'Umum'} · <span style={{ textTransform: 'capitalize' }}>{k.role}</span>
-                  </div>
-                  <div style={{ fontSize: '10px', color: '#94a3b8', marginTop: '2px' }}>
-                    {k.status_kepegawaian || '-'} · Masuk: {k.tanggal_masuk ? new Date(k.tanggal_masuk).toLocaleDateString('id-ID', { year: 'numeric', month: 'short' }) : '-'}
-                  </div>
-                </div>
-                <div style={{ fontSize: '18px', color: '#cbd5e1' }}>›</div>
-              </div>
-            ))}
-          </div>
+          isDesktop ? renderDesktopTable() : renderMobileCards()
         )}
       </div>
 
@@ -280,7 +340,6 @@ function DetailKaryawanModal({ karyawan, onClose, onEdit, onNonaktifkan, onAktif
   return (
     <div style={modalOverlay}>
       <div style={{ background: 'white', width: '100%', maxWidth: '420px', borderRadius: '20px', display: 'flex', flexDirection: 'column', maxHeight: '90vh', animation: 'slideUp 0.3s ease' }}>
-        {/* Header */}
         <div style={{ padding: '20px', borderBottom: '1px solid #e2e8f0', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
             <div style={{ width: '48px', height: '48px', borderRadius: '14px', background: isNonaktif ? 'linear-gradient(135deg, #94a3b8, #64748b)' : 'linear-gradient(135deg, #3b82f6, #1e40af)', display: 'flex', justifyContent: 'center', alignItems: 'center', color: 'white', fontWeight: '800', fontSize: '18px' }}>
@@ -294,7 +353,6 @@ function DetailKaryawanModal({ karyawan, onClose, onEdit, onNonaktifkan, onAktif
           <button onClick={onClose} style={{ background: 'none', border: 'none', fontSize: '20px', cursor: 'pointer', color: '#64748b' }}>✕</button>
         </div>
 
-        {/* Body */}
         <div style={{ padding: '20px', overflowY: 'auto', flex: 1 }}>
           {isNonaktif && (
             <div style={{ background: '#fee2e2', border: '1px solid #fecaca', padding: '10px 12px', borderRadius: '10px', marginBottom: '16px' }}>
@@ -344,7 +402,6 @@ function DetailKaryawanModal({ karyawan, onClose, onEdit, onNonaktifkan, onAktif
           </Section>
         </div>
 
-        {/* Footer Actions */}
         <div style={{ padding: '16px 20px', borderTop: '1px solid #e2e8f0', display: 'flex', gap: '8px' }}>
           <button onClick={onEdit} style={{ ...btnSecondary, flex: 1, color: '#2563eb', borderColor: '#bfdbfe', background: '#eff6ff' }}>✏️ Edit</button>
           {isNonaktif ? (
@@ -358,7 +415,6 @@ function DetailKaryawanModal({ karyawan, onClose, onEdit, onNonaktifkan, onAktif
   );
 }
 
-// ============ HELPER COMPONENTS ============
 function Section({ title, children }) {
   return (
     <div style={{ marginBottom: '18px' }}>
@@ -377,17 +433,16 @@ function Row({ label, value, multiline }) {
   );
 }
 
-function MiniStat({ label, value, color }) {
+function MiniStat({ label, value, color, isDesktop }) {
   return (
-    <div style={{ background: 'white', padding: '10px 6px', borderRadius: '10px', textAlign: 'center', borderBottom: `3px solid ${color}` }}>
-      <div style={{ fontSize: '16px', fontWeight: '900', color }}>{value}</div>
-      <div style={{ fontSize: '9px', color: '#64748b', fontWeight: '600' }}>{label}</div>
+    <div style={{ background: 'white', padding: isDesktop ? '16px' : '10px 6px', borderRadius: isDesktop ? '12px' : '10px', textAlign: 'center', borderBottom: `3px solid ${color}`, boxShadow: '0 2px 4px rgba(0,0,0,0.02)' }}>
+      <div style={{ fontSize: isDesktop ? '24px' : '16px', fontWeight: '900', color }}>{value}</div>
+      <div style={{ fontSize: isDesktop ? '12px' : '9px', color: '#64748b', fontWeight: '600', marginTop: isDesktop ? '4px' : '0' }}>{label}</div>
     </div>
   );
 }
 
-// ============ STYLES ============
-const selectStyle = { padding: '8px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '11px', outline: 'none', background: '#f8fafc', width: '100%' };
+const selectStyle = { padding: '10px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '12px', outline: 'none', background: '#f8fafc', width: '100%', boxSizing: 'border-box' };
 const modalOverlay = { position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.5)', zIndex: 999, display: 'flex', justifyContent: 'center', alignItems: 'center', padding: '20px' };
 const btnPrimary = { width: '100%', padding: '12px', borderRadius: '10px', border: 'none', background: '#2563eb', color: 'white', fontWeight: 'bold', fontSize: '13px', cursor: 'pointer' };
 const btnSecondary = { width: '100%', padding: '12px', borderRadius: '10px', border: '1px solid #cbd5e1', background: 'white', color: '#64748b', fontWeight: 'bold', fontSize: '13px', cursor: 'pointer' };
