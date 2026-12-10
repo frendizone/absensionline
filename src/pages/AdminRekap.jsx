@@ -113,7 +113,7 @@ export default function AdminRekap() {
   };
 
   return (
-    <div style={{ minHeight: '100dvh', backgroundColor: '#f4f7fb', fontFamily: 'Inter, sans-serif', maxWidth: '480px', margin: '0 auto', paddingBottom: '24px' }}>
+    <div style={{ minHeight: '100dvh', backgroundColor: '#f4f7fb', fontFamily: 'Inter, sans-serif', width: '100%', paddingBottom: '24px' }}>
       <ToastContainer toasts={toasts} />
 
       {/* HEADER */}
