@@ -133,51 +133,60 @@ export default function AdminDivisi() {
         ) : divisiList.length === 0 ? (
           <div style={{ textAlign: 'center', padding: '40px', background: 'white', borderRadius: '16px', color: '#94a3b8', fontSize: '13px' }}>Belum ada divisi.</div>
         ) : (
-          {/* PEMBUNGKUS GRID (Hanya satu untuk semua kartu) */}
-<div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: '16px' }}>
-  
-  {divisiList.map((d) => (
-    // KARTU DIVISI (Dengan style Flex agar rapi)
-    <div key={d.id} style={{ 
-      background: 'white', 
-      padding: '20px', 
-      borderRadius: '14px', 
-      boxShadow: '0 2px 8px rgba(0,0,0,0.04)',
-      display: 'flex', 
-      flexDirection: 'column', 
-      justifyContent: 'space-between', // Agar tombol selalu di bawah
-      height: '100%' 
-    }}>
-      
-      {/* Bagian Atas: Nama & Anggota */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '16px' }}>
-        <div>
-          <h3 style={{ margin: 0, fontSize: '15px', fontWeight: '800', color: '#1e293b' }}>{d.nama}</h3>
-          <p style={{ margin: '4px 0 0 0', fontSize: '11px', color: '#64748b' }}>
-            Kepala: {d.nama_kepala_divisi || '-'}
-          </p>
-        </div>
-        <div style={{ background: '#eff6ff', color: '#2563eb', padding: '4px 10px', borderRadius: '20px', fontSize: '12px', fontWeight: '700', whiteSpace: 'nowrap' }}>
-          {d.jumlah_karyawan} Anggota
-        </div>
-      </div>
+          
+          /* PEMBUNGKUS GRID (Hanya satu untuk semua kartu) */
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: '16px' }}>
+            {divisiList.map((d) => (
+              /* KARTU DIVISI */
+              <div key={d.id} style={{ 
+                background: 'white', 
+                padding: '20px', 
+                borderRadius: '16px', 
+                boxShadow: '0 4px 12px rgba(0,0,0,0.05)',
+                display: 'flex', 
+                flexDirection: 'column', 
+                justifyContent: 'space-between',
+                height: '100%',
+                border: '1px solid #f1f5f9'
+              }}>
+                
+                {/* Bagian Atas: Info Divisi */}
+                <div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '12px' }}>
+                    <div>
+                      <h3 style={{ margin: 0, fontSize: '16px', fontWeight: '800', color: '#1e293b' }}>{d.nama}</h3>
+                      <p style={{ margin: '4px 0 0 0', fontSize: '12px', color: '#64748b', display: 'flex', alignItems: 'center', gap: '4px' }}>
+                        <span style={{ fontSize: '14px' }}>👤</span> {d.nama_kepala_divisi || '-'}
+                      </p>
+                    </div>
+                    <div style={{ background: '#eff6ff', color: '#2563eb', padding: '4px 10px', borderRadius: '20px', fontSize: '11px', fontWeight: '700', whiteSpace: 'nowrap' }}>
+                      {d.jumlah_karyawan} Anggota
+                    </div>
+                  </div>
+                  
+                  {d.deskripsi && (
+                    <p style={{ margin: '0 0 16px 0', fontSize: '11px', color: '#94a3b8', lineHeight: 1.4, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
+                      {d.deskripsi}
+                    </p>
+                  )}
+                </div>
 
-      {/* Bagian Bawah: Tombol Aksi */}
-      <div style={{ display: 'flex', gap: '8px' }}>
-        <button onClick={() => handleOpenAssign(d)} style={{ flex: 1, padding: '8px', borderRadius: '8px', border: 'none', background: '#f8fafc', color: '#475569', fontSize: '11px', fontWeight: '700', cursor: 'pointer' }}>
-          👥 Anggota
-        </button>
-        <button onClick={() => handleOpenForm(d)} style={{ padding: '8px 12px', borderRadius: '8px', border: 'none', background: '#eff6ff', color: '#2563eb', cursor: 'pointer' }}>
-          ✏️
-        </button>
-        <button onClick={() => handleDeleteDivisi(d)} style={{ padding: '8px 12px', borderRadius: '8px', border: 'none', background: '#fef2f2', color: '#ef4444', cursor: 'pointer' }}>
-          🗑️
-        </button>
-      </div>
+                {/* Bagian Bawah: Tombol Aksi */}
+                <div style={{ display: 'flex', gap: '8px', marginTop: 'auto' }}>
+                  <button onClick={() => handleOpenAssign(d)} style={{ flex: 1, padding: '10px', borderRadius: '8px', border: 'none', background: '#f1f5f9', color: '#475569', fontSize: '12px', fontWeight: '700', cursor: 'pointer', transition: '0.2s' }}>
+                    👥 Anggota
+                  </button>
+                  <button onClick={() => handleOpenForm(d)} title="Edit" style={{ padding: '10px 14px', borderRadius: '8px', border: 'none', background: '#eff6ff', color: '#2563eb', cursor: 'pointer', transition: '0.2s' }}>
+                    ✏️
+                  </button>
+                  <button onClick={() => handleDeleteDivisi(d)} title="Hapus" style={{ padding: '10px 14px', borderRadius: '8px', border: 'none', background: '#fef2f2', color: '#ef4444', cursor: 'pointer', transition: '0.2s' }}>
+                    🗑️
+                  </button>
+                </div>
 
-    </div>
-  ))}
-</div>
+              </div>
+            ))}
+          </div>
         )}
       </div>
 
