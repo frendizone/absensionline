@@ -4,6 +4,7 @@ import { supabase } from '../lib/supabaseClient';
 import BottomNav from '../components/BottomNav';
 import { SkeletonCard, SkeletonStat } from '../components/Skeleton';
 import { useToast, ToastContainer } from '../components/Toast';
+import AdminDesktopDashboard from './AdminDesktopDashboard';
 
 export default function Dashboard() {
   const navigate = useNavigate();
@@ -223,7 +224,7 @@ export default function Dashboard() {
 
   const menus = getMenusForRole();
 
-  // ==========================================
+      // ==========================================
   // LAYOUT DESKTOP (PC/LAPTOP)
   // ==========================================
   if (isDesktop) {
@@ -231,9 +232,10 @@ export default function Dashboard() {
       <div style={{ display: 'flex', minHeight: '100dvh', backgroundColor: bgApp, fontFamily: 'Inter, sans-serif' }}>
         <ToastContainer toasts={toasts} />
         
-        {/* SIDEBAR KIRI */}
-        <div style={{ width: '260px', backgroundColor: bgCard, borderRight: `1px solid ${borderColor}`, display: 'flex', flexDirection: 'column', padding: '24px 0' }}>
-          <div style={{ padding: '0 24px', marginBottom: '32px' }}>
+        {/* SIDEBAR KIRI (Tetap Pertahankan) */}
+        <div style={{ width: '260px', backgroundColor: bgCard, borderRight: `1px solid ${borderColor}`, display: 'flex', flexDirection: 'column', padding: '24px 0', position: 'fixed', height: '100vh' }}>
+           {/* ... (Kode Sidebar Anda sebelumnya) ... */}
+           <div style={{ padding: '0 24px', marginBottom: '32px' }}>
             <h1 style={{ fontSize: '20px', fontWeight: '900', color: textMain, margin: 0 }}>AbsensiKu</h1>
             <p style={{ fontSize: '12px', color: textMuted, margin: '4px 0 0 0' }}>Panel {user.role}</p>
           </div>
@@ -253,53 +255,25 @@ export default function Dashboard() {
 
           <div style={{ padding: '24px', borderTop: `1px solid ${borderColor}` }}>
              <button onClick={handleLogout} style={{ width: '100%', padding: '10px', borderRadius: '8px', border: '1px solid #ef4444', background: 'transparent', color: '#ef4444', fontWeight: 'bold', cursor: 'pointer', marginBottom: '16px' }}>Logout</button>
-             <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                <div style={{ width: '40px', height: '40px', borderRadius: '10px', background: headerGradient, color: 'white', display: 'flex', justifyContent: 'center', alignItems: 'center', fontWeight: 'bold' }}>{user.nama.charAt(0)}</div>
-                <div>
-                  <div style={{ fontSize: '13px', fontWeight: 'bold', color: textMain }}>{user.nama}</div>
-                  <div style={{ fontSize: '11px', color: textMuted }}>{user.nip}</div>
-                </div>
-             </div>
+             {/* Info User di bawah */}
           </div>
         </div>
 
-        {/* KONTEN KANAN */}
-        <div style={{ flex: 1, display: 'flex', flexDirection: 'column' }}>
+        {/* KONTEN KANAN - PANGGIL KOMPONEN BARU */}
+        <div style={{ marginLeft: '260px', flex: 1, minHeight: '100vh', backgroundColor: '#f4f7fb' }}>
+          
+          {/* Header Top Bar (Opsional) */}
           <div style={{ height: '70px', backgroundColor: bgCard, borderBottom: `1px solid ${borderColor}`, display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '0 32px' }}>
-             <h2 style={{ fontSize: '18px', fontWeight: '700', color: textMain, margin: 0 }}>Dashboard</h2>
+             <h2 style={{ fontSize: '18px', fontWeight: '700', color: textMain, margin: 0 }}>Dashboard Admin</h2>
              <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
                <button onClick={() => setIsDark(!isDark)} style={{ background: 'none', border: 'none', fontSize: '20px', cursor: 'pointer' }}>{isDark ? '☀️' : '🌙'}</button>
                <span style={{ fontSize: '14px', fontWeight: '600', color: textMain }}>{jamStr}</span>
              </div>
           </div>
 
-          <div style={{ padding: '32px', overflowY: 'auto', flex: 1 }}>
-            <div style={{ background: headerGradient, padding: '32px', borderRadius: '24px', color: 'white', marginBottom: '24px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <div>
-                <h1 style={{ fontSize: '28px', fontWeight: '900', margin: '0 0 8px 0' }}>Selamat {sapaan}, {user.nama}!</h1>
-                <p style={{ fontSize: '14px', opacity: 0.9, margin: 0 }}>{tanggalStr}</p>
-              </div>
-              <div style={{ fontSize: '36px', fontWeight: '900', fontVariantNumeric: 'tabular-nums' }}>{jamStr}</div>
-            </div>
+          {/* Ini adalah halaman desktop baru Anda */}
+          <AdminDesktopDashboard />
 
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '20px', marginBottom: '32px' }}>
-               {loading ? <SkeletonStat isDark={isDark} /> : isAdmin ? (
-                 <>
-                   <MiniStatDesktop label="Total Karyawan" value={stats.totalKaryawan} icon="👥" color="#3b82f6" bgCard={bgCard} />
-                   <MiniStatDesktop label="Hadir Hari Ini" value={stats.hadirHariIni} icon="✅" color="#10b981" bgCard={bgCard} />
-                   <MiniStatDesktop label="Pending Approval" value={stats.pendingApproval} icon="⏳" color="#f59e0b" bgCard={bgCard} />
-                   <MiniStatDesktop label="Terlambat" value={stats.terlambat} icon="⏰" color="#ef4444" bgCard={bgCard} />
-                 </>
-               ) : (
-                 <>
-                   <MiniStatDesktop label="Hadir Bulan Ini" value={totalHadir} icon="📅" color="#3b82f6" bgCard={bgCard} />
-                   <MiniStatDesktop label="Jam Masuk" value={jamMasuk ? new Date(jamMasuk).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) : '-'} icon="✅" color="#10b981" bgCard={bgCard} />
-                   <MiniStatDesktop label="Jam Pulang" value={jamPulang ? new Date(jamPulang).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) : '-'} icon="🏁" color="#f59e0b" bgCard={bgCard} />
-                   <MiniStatDesktop label="Pending Approval" value={stats.pendingApproval} icon="⏳" color="#ef4444" bgCard={bgCard} />
-                 </>
-               )}
-            </div>
-          </div>
         </div>
       </div>
     );
